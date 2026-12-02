@@ -1,1 +1,1 @@
-Newgoat is the UNIX-like [millikernel](MILLIKERNEL) of the Roids operating system for AMD64 computers & VMs.
+Newgoat is the UNIX-like kernel of the Roids operating system for AMD64 computers & VMs.
