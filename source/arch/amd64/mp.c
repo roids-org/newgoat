@@ -1,0 +1,97 @@
+#include "amd64.h"
+#include <limine.h>
+#include <ng/arch.h>
+#include <ng/arch/amd64/apic.h>
+#include <ng/log.h>
+#include <ng/mm/mmu.h>
+#include <ng/mm/pmm.h>
+#include <ng/mp.h>
+#include <ng/status.h>
+#include <ng/trap.h>
+#include <stdatomic.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define KLOG_COMPONENT "k/arch/mp"
+
+typedef struct {
+    gdttss_t gdttss;
+} mp_hart_amd64_t;
+
+[[gnu::used, gnu::section(".limine_requests")]]
+static volatile struct limine_mp_request mp_request = {
+    .id = LIMINE_MP_REQUEST_ID,
+    .revision = 0,
+};
+
+static bool mp_started;
+atomic_uint_fast64_t counter = 0;
+
+[[noreturn]] static void mp_ap_entry(struct limine_mp_info *info) {
+    trap_disable();
+
+    mp_hart_t *hart = mp_register_current();
+    if (!hart) klerrr("Couldn't register the current HART.");
+
+    if (!hart->prv_data) {
+        klerrr("HART %u has no private data.", hart->id);
+        for (;;);
+    }
+    auto hart_amd64 = (mp_hart_amd64_t *)hart->prv_data;
+
+    gdttss_init(&hart_amd64->gdttss);
+    trap_load_current_cpu();
+
+    mmu_pm_activate(pm_kernel);
+    if (lapic_init_current_cpu() != NGS_OK)
+        klwarn("Couldn't initialize LAPIC for HART %u.", hart->id);
+
+    klinfo("HART %u is now online.", hart->id);
+    
+    atomic_fetch_add(&counter, 1);
+    for (;;);
+}
+
+ngstatus_t mp_arch_finish_register(mp_hart_t *hart) {
+    if (!hart) return NGS_INVALID_PARAMETER;
+
+    auto result = pmm_alloc_bytes(sizeof(mp_hart_amd64_t), &hart->prv_data);
+    if (result != NGS_OK) return result;
+    hart->prv_data = hhdmptr(hart->prv_data);
+
+    return NGS_OK;
+}
+
+uint32_t mp_current_hwid() {
+    return lapic_id();
+}
+
+ngstatus_t mp_bringup_harts() {
+    if (mp_started) return NGS_OK;
+    if (!mp_current() || !mp_hart_count()) return NGS_NOT_INITIALIZED;
+
+    struct limine_mp_response *response = mp_request.response;
+    if (!response || !response->cpus || !response->cpu_count)
+        return NGS_EXPECTATION_FAILED;
+
+    if (mp_current_hwid() != response->bsp_lapic_id)
+        return NGS_EXPECTATION_FAILED;
+
+    for (uint64_t i = 0; i < response->cpu_count; i++) {
+        uint64_t oldctr = atomic_load(&counter);
+
+        auto hart = response->cpus[i];
+        if (hart->lapic_id == response->bsp_lapic_id) continue;
+
+        __atomic_store_n(
+            &hart->goto_address, mp_ap_entry, 
+            __ATOMIC_RELEASE
+        );
+
+        while (atomic_load(&counter) == oldctr)
+            __asm__ volatile("pause");
+    }
+
+    mp_started = true;
+    return NGS_OK;
+}

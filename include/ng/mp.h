@@ -1,0 +1,25 @@
+#pragma once
+
+#include <ng/status.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct mp_hart {
+    uint32_t id;
+    uint32_t hwid;
+
+    void *prv_data;
+
+    struct mp_hart *next;
+} mp_hart_t;
+
+ngstatus_t mp_init();
+size_t     mp_hart_count(void);
+
+mp_hart_t *mp_register_current();
+mp_hart_t *mp_current(void);
+uint32_t   mp_current_hwid(void);
+
+ngstatus_t mp_bringup_harts();
+ngstatus_t mp_arch_finish_register(mp_hart_t *hart);

@@ -1,0 +1,56 @@
+#pragma once
+
+#include <ng/status.h>
+#include <ng/sync/spinlock.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stddef.h>
+
+#define PAGE_SIZE_4K 0x1000ull
+#define PAGE_SIZE_2M 0x200000ull
+#define PAGE_SIZE_1G 0x40000000ull
+
+typedef struct {
+    void *ptr;
+    spinlock_t spinlock;
+} pagemap_t;
+
+typedef enum {
+    prot_read  = 1 << 0,
+    prot_write = 1 << 1,
+    prot_exec  = 1 << 2,
+    prot_user  = 1 << 3
+} mmap_prot_t;
+
+typedef enum {
+    cache_default,
+    cache_uncached,
+    cache_write_combining,
+    cache_write_through
+} mmap_cache_t;
+
+typedef enum {
+    size_4k,
+    size_2m,
+    size_1g
+} mmu_size_t;
+
+extern pagemap_t *pm_kernel;
+extern pagemap_t *pm_current;
+
+ngstatus_t mmu_init(void);
+
+ngstatus_t mmu_pm_new(pagemap_t **out_pm);
+ngstatus_t mmu_pm_destroy(pagemap_t *pm);
+ngstatus_t mmu_pm_activate(pagemap_t *pm);
+
+// Do not call the 2 functions below directly. Use instead pm_new & pm_activate, respectively.
+ngstatus_t mmu_pm_postinit(pagemap_t *pm);
+ngstatus_t mmu_pm_arch_activate(pagemap_t *pm);
+
+/* @brief Map a single page
+ *
+ * @param pm The pagemap to use
+ */
+ngstatus_t mmu_map_single(pagemap_t *pm, uintptr_t virt, uintptr_t phys, mmap_prot_t prot, mmap_cache_t cache, mmu_size_t size);
+ngstatus_t mmu_map_region(pagemap_t *pm, uintptr_t virtbase, uintptr_t physbase, mmap_prot_t prot, mmap_cache_t cache, size_t size);
