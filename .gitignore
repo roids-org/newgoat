@@ -3,3 +3,4 @@ compile_commands.json
 build-*
 docs/site
 docs/.cache
+include/limine.h

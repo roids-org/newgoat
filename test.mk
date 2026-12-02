@@ -1,6 +1,6 @@
 .SUFFIXES:
 
-QEMUFLAGS := -m 2G -serial stdio -smp sockets=1,cores=4,threads=1
+QEMUFLAGS := -m 2G -serial stdio -smp sockets=1,cores=2,threads=1
 TESTDISKDIR := $(BUILDDIR)/testdisk
 
 .PHONY: test
