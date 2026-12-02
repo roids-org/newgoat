@@ -8,7 +8,7 @@
 
 [[noreturn]] void kabort(const char *reason, ...) {
     klog_newline = false;
-    klcrit("The kernel encountered an unrecoverable and can't continue: ");
+    klcrit("The kernel encountered an unrecoverable error and can't continue: ");
     klog_newline = true;
     va_list args;
     va_start(args, reason);
@@ -26,7 +26,7 @@
 
 [[noreturn]] void kabort_with_ctx(arch_context_t *ctx, const char *reason, ...) {
     klog_newline = false;
-    klcrit("The kernel encountered an unrecoverable and can't continue: ");
+    klcrit("The kernel encountered an unrecoverable error and can't continue: ");
     klog_newline = true;
     va_list args;
     va_start(args, reason);
