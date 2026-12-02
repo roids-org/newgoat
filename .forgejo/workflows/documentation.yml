@@ -22,10 +22,11 @@ jobs:
 
       - name: Build documentation
         run: zensical build --clean
+        working-directory: docs
 
       - name: Deploy to Pages
         uses: https://codeberg.org/git-pages/action@v2
         with:
           site: https://${{ forge.repository_owner }}.codeberg.page/newgoat/
           token: ${{ forge.token }}
-          source: site/
+          source: docs/site/
