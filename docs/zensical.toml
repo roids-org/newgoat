@@ -7,8 +7,8 @@ site_name = "Newgoat Documentation"
 
 copyright = "Copyright &copy; 2026 Roids contributors"
 
-repo_url = "https://codeberg.org/roids/newgoat"
-repo_name = "roids/newgoat"
+repo_url = "https://github.org/roids-org/newgoat"
+repo_name = "roids-org/newgoat"
 # edit_uri = "edit/main/docs/"
 
 nav = [
@@ -16,7 +16,7 @@ nav = [
     { "Home" = "home.md" },
     { "About Newgoat" = [
       { "What is Newgoat?" = "intro.md" },
-      { "Millikernel" = "millikernel.md" }
+      { "Philosophy" = "philosophy.md" }
     ]},
     { "How to run Newgoat" = [ 
       { "System Requirements" = "system-requirements.md" }
@@ -67,7 +67,7 @@ features = [
 # logo = "assets/logo.png"
 
 [project.theme.icon]
-repo = "fontawesome/brands/codeberg"
+repo = "fontawesome/brands/github"
 # logo = "lucide/smile"
 
 # [project.theme.font]
@@ -92,8 +92,8 @@ toggle.icon = "lucide/moon"
 toggle.name = "Switch to system preference"
 
 [[project.extra.social]]
-icon = "fontawesome/brands/codeberg"
-link = "https://codeberg.org/roids/newgoat"
+icon = "fontawesome/brands/github"
+link = "https://github.org/roids-org/newgoat"
 
 # [[project.extra.social]]
 # icon = "fontawesome/brands/mastodon"
