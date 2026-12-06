@@ -94,8 +94,8 @@ ngstatus_t kem_init() {
         kem_nloadseg++;
     }
 
-    kem_symtab = NULL;
-    kem_strtab = NULL;
+    kem_symtab = nullptr;
+    kem_strtab = nullptr;
     kem_symcount = 0;
     kem_strtab_size = 0;
 
@@ -105,8 +105,8 @@ ngstatus_t kem_init() {
     if (!kem_execfile_ehdr->e_shoff || !kem_execfile_ehdr->e_shnum)
         goto no_symbols;
 
-    const Elf64_Shdr *symhdr = NULL;
-    const Elf64_Shdr *strhdr = NULL;
+    const Elf64_Shdr *symhdr = nullptr;
+    const Elf64_Shdr *strhdr = nullptr;
 
     for (size_t i = 0; i < kem_execfile_ehdr->e_shnum; i++) {
         const Elf64_Shdr *sh = &shdrs[i];
@@ -172,7 +172,7 @@ ngstatus_t kem_get_symbol(uintptr_t ip, kem_symbol_t *symbol) {
 
     memset(symbol, 0, sizeof(*symbol));
 
-    const Elf64_Sym *best = NULL;
+    const Elf64_Sym *best = nullptr;
     size_t best_distance = (size_t)-1;
 
     for (size_t i = 0; i < kem_symcount; i++) {

@@ -13,7 +13,7 @@ pagemap_t *pm_current;
 
 ngstatus_t mmu_pm_new(pagemap_t **out_pm) {
     if (!out_pm) return NGS_INVALID_PARAMETER;
-    *out_pm = NULL;
+    *out_pm = nullptr;
 
     ngstatus_t status;
 

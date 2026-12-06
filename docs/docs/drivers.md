@@ -6,44 +6,34 @@ icon: fontawesome/solid/memory
 Newgoat needs to have drivers in order to provide a bridge between userland software and hardware.
 
 ## In the kernel
-=== "Interrupt controllers"
+=== ":fontawesome-solid-pause:⠀Interrupt controllers"
 
-    - AMD64 xAPIC (ACPI MADT discovery, I/O APIC routing, ISA interrupt overrides)
-    - Calibrated BSP LAPIC periodic timer (1 ms tick, ACPI PM timer reference)
-    - Registered interrupt handlers must call `apic_eoi()` after servicing the IRQ.
-    - `apic_timer_ticks()` reports elapsed timer interrupts after periodic mode starts.
+    - amd64 APIC (xAPIC/x2APIC)
 
-=== "UART"
+=== ":fontawesome-solid-terminal:⠀UART"
 
     - National Semiconductor 16550A
     - x86 COMx UART (x86-only)
 
 ## Planned
-=== "Interrupt controllers"
-
-    - x2APIC
-    - Per-CPU LAPIC timers and broader timekeeping API
-    - SMP interrupt-controller setup
-
-=== "Bus"
+=== ":material-bus: Bus"
 
     - USB
     - PCI Express via MMIO
     - VirtIO
     - QEMU fwcfg
 
-=== "UART"
+=== ":fontawesome-solid-terminal:⠀UART"
 
     - ARM PL011
     
-=== "Keyboard & Mouse"
+=== ":material-mouse:⠀Keyboard & Mouse"
 
     - HID
     - VirtIO
     - PS2 (x86-only)
     
-=== "GPU"
-
+=== ":fontawesome-solid-cube:⠀GPU"
     - VirtIO (VirGL & Venus & No HW accel, modesetting/render/compute/present)
     - QXL (modesetting/present)
     - Bochs (modesetting/present)
@@ -52,7 +42,7 @@ Newgoat needs to have drivers in order to provide a bridge between userland soft
     - Intel (modesetting/render/compute/present)
     - AMD (modesetting/render/compute/present)
     
-=== "Network"
+=== ":fontawesome-solid-network-wired:⠀Network"
 
     - Intel E1000
     - RTL8139

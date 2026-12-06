@@ -45,7 +45,7 @@ ngstatus_t vaa_alloc(vaa_context_t *ctx, size_t size, void **out_addr) {
 
     scoped_spinlock_irqsr(&ctx->spinlock);
 
-    *out_addr = NULL;
+    *out_addr = nullptr;
     size = align_up(size, PAGE_SIZE_4K);
 
     for (vaa_region_t *region = ctx->regions; region; region = region->next) {

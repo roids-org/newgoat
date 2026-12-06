@@ -1,17 +1,13 @@
 *Note: those 'system requirements' are only a baseline to have a working Newgoat: they aren't enforced by it.*
 
-## amd64
+## :simple-custom-amd-nologotype:⠀AMD64 (amd64)
 
-- CPU: Intel CPU using a Nehalem microarchitecture or AMD CPU using a K10 architecture 
-- Memory: 64 MiB
+### Minimal System Requirements
 
-## rv64
+- CPU: Intel CPU w/ Nehalem microarchitecture / AMD CPU w/ K10 architecture 
+- Memory: 128 MiB
 
-- CPU: Any RV64G core. An RV64G core must support the following extensions on top of an RV64I instruction set:
-    - M extension for integer multiplication/division
-    - A extension for atomic instructions
-    - F extension for single-precision floating points
-    - D extension for double-precision floating points
-    - Zicsr
-    - Zifencei
-- Memory: 64 MiB
+!!! note "Note"
+    Newgoat doesn't actually require 128 MiB of RAM, however, the UEFI firmware needs enough RAM to run and Limine also needs enough RAM to load the kernel.
+
+### Recommended for a **great *Newgoat* experience**

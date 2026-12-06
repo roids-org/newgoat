@@ -31,6 +31,8 @@ Some kernels include excessive protection mechanisms, such as Kernel Page Table 
 
 It is for this reason that the kernel should keep a balance between performance & security, by not having excessive protection mechanisms as well as "performance-over-security" mechanisms.
 
+A protection mechanism's excessiveness should be mesured with multiple criteria.
+
 ## :fontawesome-solid-magnifying-glass:⠀Code
 
 The kernel should consist of code that is readable and auditable, and not a mess.

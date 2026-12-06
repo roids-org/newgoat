@@ -70,14 +70,14 @@ static heap_block_t *block_next(heap_context_t *context,
     uintptr_t addr = (uintptr_t)block + block_size(block);
 
     if (addr == context->end)
-        return NULL;
+        return nullptr;
 
     if (addr > context->end)
-        return NULL;
+        return nullptr;
 
     heap_block_t *next = (heap_block_t *)addr;
 
-    return block_valid(context, next) ? next : NULL;
+    return block_valid(context, next) ? next : nullptr;
 }
 
 static heap_block_t *block_previous(heap_context_t *context,
@@ -85,7 +85,7 @@ static heap_block_t *block_previous(heap_context_t *context,
     uintptr_t addr = (uintptr_t)block;
 
     if (addr == context->base)
-        return NULL;
+        return nullptr;
 
     uint64_t footer = *(uint64_t *)(addr - HEAP_FOOTER_SIZE);
     size_t size = footer & HEAP_SIZE_MASK;
@@ -93,14 +93,14 @@ static heap_block_t *block_previous(heap_context_t *context,
     if (size < HEAP_MIN_BLOCK ||
         (size & (HEAP_ALIGN - 1)) ||
         size > addr - context->base)
-        return NULL;
+        return nullptr;
 
     heap_block_t *previous = (heap_block_t *)(addr - size);
 
     if (!block_valid(context, previous))
-        return NULL;
+        return nullptr;
 
-    return previous->size_flags == footer ? previous : NULL;
+    return previous->size_flags == footer ? previous : nullptr;
 }
 
 static ngstatus_t heap_grow(heap_context_t *context) {
@@ -171,7 +171,7 @@ ngstatus_t heap_init(heap_context_t *context, pagemap_t *pm,
 
 ngstatus_t kmalloc(heap_context_t *context, size_t size, void **out_ptr) {
     if (!out_ptr) return NGS_INVALID_PARAMETER;
-    *out_ptr = NULL;
+    *out_ptr = nullptr;
     if (!context || context->magic != HEAP_MAGIC || !size)
         return NGS_INVALID_PARAMETER;
 
@@ -186,7 +186,7 @@ ngstatus_t kmalloc(heap_context_t *context, size_t size, void **out_ptr) {
         needed = HEAP_MIN_BLOCK;
 
     for (;;) {
-        heap_block_t *best = NULL;
+        heap_block_t *best = nullptr;
         size_t best_size = SIZE_MAX;
 
         // Find the smallest suitable free block.
@@ -246,7 +246,7 @@ ngstatus_t kfree(heap_context_t *context, void *ptr) {
 
     scoped_spinlock_irqsr(&context->spinlock);
 
-    heap_block_t *block = NULL;
+    heap_block_t *block = nullptr;
 
     // Find the exact block instead of trusting the supplied pointer.
     for (uintptr_t current = context->base;

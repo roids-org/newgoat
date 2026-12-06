@@ -1,3 +1,11 @@
+---
+icon: fontawesome/solid/book
+---
+
+# Technical Documentation *Librarby*[^1]
+
+A collection of specs. Mainly used for AI agents, but you can use it to have resources for writing your own OS.
+
 ## Processor Architecture
 
 - Intel® 64 and IA-32 Architectures Software Developer's Manuals (Intel SDM): https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf
@@ -5,15 +13,16 @@
 - The RISC-V Instruction Set Manual, Volume I: Unprivileged Architecture: [https://docs.riscv.org/reference/isa/_attachments/riscv-unprivileged.pdf](https://docs.riscv.org/reference/isa/_attachments/riscv-unprivileged.pdf)
 - The RISC-V Instruction Set Manual, Volume II: Privileged Architecture: [https://docs.riscv.org/reference/isa/_attachments/riscv-privileged.pdf](https://docs.riscv.org/reference/isa/_attachments/riscv-privileged.pdf)
 
-## Interrupt Controllers
+## Interrupt stuff
 
 - Advanced Programmable Interrupt Controller (OSDev Wiki): https://osdev.wiki/APIC
 
-## RISC-V Platform Architecture
-
-- RISC-V Supervisor Binary Interface Specification (SBI) v3.0: [https://docs.riscv.org/reference/sbi/v3.0/index.html](https://docs.riscv.org/reference/sbi/v3.0/index.html)
 - RISC-V Platform-Level Interrupt Controller (PLIC) Specification: [https://docs.riscv.org/reference/plic/](https://docs.riscv.org/reference/plic/)
+
 - RISC-V Advanced Interrupt Architecture (AIA) Specification: [https://docs.riscv.org/reference/aia/](https://docs.riscv.org/reference/aia/)
+
+## Platform Architecture
+
 - RISC-V IOMMU Architecture Specification: [https://docs.riscv.org/reference/iommu/](https://docs.riscv.org/reference/iommu/)
 
 ## Boot & Firmware
@@ -22,6 +31,7 @@
 - UEFI Specification 2.11: [https://uefi.org/specs/UEFI/2.11/](https://uefi.org/specs/UEFI/2.11/)
 - ACPI Specification 6.6: [https://uefi.org/specs/ACPI/6.6/](https://uefi.org/specs/ACPI/6.6/)
 - Devicetree Specification v0.4: https://github.com/devicetree-org/devicetree-specification/releases/download/v0.4/devicetree-specification-v0.4.pdf
+- RISC-V Supervisor Binary Interface Specification (SBI) v3.0: [https://docs.riscv.org/reference/sbi/v3.0/index.html](https://docs.riscv.org/reference/sbi/v3.0/index.html)
 
 ## Executable Formats & ABI
 
@@ -31,6 +41,7 @@
 
 ## Language Standards
 
+- ISO/IEC 9899:202y — Programming Laguages: C (C2Y, Working Draft N3854): https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3854.pdf
 - ISO/IEC 9899:2024 — Programming Languages: C (C23, Working Draft N3220): https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3220.pdf
 - ECMA-48: Control Functions for Coded Character Sets: https://ecma-international.org/publications-and-standards/standards/ecma-48/
 
@@ -44,3 +55,6 @@
 
 - PC Screen Font (OSDev Wiki): https://osdev.wiki/PC_Screen_Font
 - PC Screen Font (Wikipedia): https://en.wikipedia.org/wiki/PC_Screen_Font
+
+## Footnotes
+[^1]: <img src="https://undertale.wiki/images/Sans_overworld.png" alt="Sans" width="32">

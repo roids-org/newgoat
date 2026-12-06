@@ -41,7 +41,7 @@ ngstatus_t pmm_alloc_align(
     void **out_addr
 ) {
     if (!out_addr || !alignment || !units) return NGS_INVALID_PARAMETER;
-    *out_addr = NULL;
+    *out_addr = nullptr;
 
     scoped_spinlock_irqsr(&pmm_spinlock);
     if (!pmm_ready) return NGS_NOT_INITIALIZED;
@@ -97,7 +97,7 @@ ngstatus_t pmm_init(void) {
         return NGS_INVALID_PARAMETER;
     }
 
-    struct limine_memmap_entry *largest = NULL;
+    struct limine_memmap_entry *largest = nullptr;
     uint64_t total_usable = 0;
     uint64_t highest_usable_end = 0;
 
