@@ -2,7 +2,6 @@
 #include <ng/abort.h>
 #include <ng/arch.h>
 #include <ng/dev/acpi.h>
-#include <ng/dev/dm.h>
 #include <ng/dev/vt/vt.h>
 #include <ng/kem.h>
 #include <ng/log.h>
@@ -44,7 +43,6 @@ void kmain(void) {
     KINIT("interrupt controller", arch_irq_init());
     KINIT("MP manager", mp_init());
     KINIT("secondary HARTs", mp_bringup_harts());
-    KINIT("device manager", dm_init());
 
     modm_init_allbuiltin();
 
