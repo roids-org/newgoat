@@ -14,7 +14,7 @@ Install GNU make, curl, LLVM with Clang and LLD (latest version as the kernel us
 ## Credits
 The Newgoat kernel depends on these projects:
 
-- [gh:fcambus/spleen](https://github.com/fcambus/spleen): The virtual terminal's default font
+- [gh:fcambus/spleen](https://github.com/fcambus/spleen): The virtual terminal's default [font](source/dev/vt/gfxvt/spleen-8x16.psfu)
 - [gh:mpaland/printf](https://github.com/mpaland/printf): The kernel's printf implementation.
 - [gh:Limine-Bootloader](https://github.com/Limine-Bootloader): For booting the kernel. We're planning on replacing it by an in-house loader.
 - [musl libc](https://git.musl-libc.org/cgit/musl): ELF header in [include/elf.h](include/elf.h)
