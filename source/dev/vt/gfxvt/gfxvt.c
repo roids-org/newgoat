@@ -25,6 +25,8 @@ static const uint8_t gfxvt_spleen_psfu[] = {
 #embed "spleen-8x16.psfu"
 };
 
+/* Catppuccin Mocha scheme for the gfxvt, if anyone wants it.
+
 static uint32_t ansi_colors[8] = {
     0x0045475A, // Black
     0x00F38BA8, // Red
@@ -49,6 +51,32 @@ static uint32_t ansi_bright_colors[8] = {
 
 static uint32_t gfxvt_bg = 0x001E1E2E;
 static uint32_t gfxvt_fg = 0x00CDD6F4;
+*/
+
+static uint32_t ansi_colors[8] = {
+    0x00000000, // Black
+    0x00AA0000, // Red
+    0x0000AA00, // Green
+    0x00AAAA00, // Yellow
+    0x000000AA, // Blue
+    0x00AA00AA, // Magenta
+    0x0000AAAA, // Cyan
+    0x00AAAAAA  // White
+};
+
+static uint32_t ansi_bright_colors[8] = {
+    0x00555555, // Bright Black
+    0x00FF5555, // Bright Red
+    0x0055FF55, // Bright Green
+    0x00FFFF55, // Bright Yellow
+    0x005555FF, // Bright Blue
+    0x00FF55FF, // Bright Magenta
+    0x0055FFFF, // Bright Cyan
+    0x00FFFFFF  // Bright White
+};
+
+static uint32_t gfxvt_bg = 0x00000000;
+static uint32_t gfxvt_fg = 0x00AAAAAA;
 
 static void *gfxvt_malloc(size_t size) {
     if (size == 0) size = 1;
