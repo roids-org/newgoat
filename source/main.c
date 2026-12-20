@@ -12,6 +12,7 @@
 #include <ng/status.h>
 #include <ng/sec/rng.h>
 #include <ng/sec/rng_epool.h>
+#include <ng/trap.h>
 #include <printf.h>
 #include <stdint.h>
 
@@ -58,5 +59,7 @@ void kmain(void) {
     }
 
     klinfo("We have nothing to do.");
-    for (;;);
+
+    trap_enable();
+    for (;;) arch_halt();
 }
