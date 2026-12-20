@@ -9,6 +9,7 @@
 #include <ng/mp.h>
 #include <ng/sched.h>
 #include <ng/status.h>
+#include <ng/syscall.h>
 #include <ng/time.h>
 #include <ng/trap.h>
 #include <stdatomic.h>
@@ -54,6 +55,9 @@ atomic_uint_fast64_t counter = 0;
 
     klinfo("HART %u is now online.", hart->id);
     
+    auto status = arch_syscall_init_current_hart();
+    if (status != NGS_OK) klwarn("Couldn't initialize syscalls for HART %u: %s", hart->id, ngstatus_string(status));
+
     atomic_fetch_add(&counter, 1);
 
     sched_run_idle();
@@ -66,6 +70,10 @@ ngstatus_t mp_arch_finish_register(mp_hart_t *hart) {
     if (result != NGS_OK) return result;
     hart->prv_data = hhdmptr(hart->prv_data);
     memset(hart->prv_data, 0, sizeof(mp_hart_amd64_t));
+
+    // The boot HART keeps the GDT and TSS it loaded before being registered.
+    auto hart_amd64 = (mp_hart_amd64_t *)hart->prv_data;
+    hart_amd64->tss = hart->id ? &hart_amd64->gdttss.tss : &gdttss_early()->tss;
 
     return NGS_OK;
 }

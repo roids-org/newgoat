@@ -2,6 +2,7 @@
 #include <ng/arch.h>
 #include <ng/abort.h>
 #include <ng/log.h>
+#include <ng/proc.h>
 #include <ng/sched.h>
 #include <ng/sync/spinlock.h>
 #include <ng/trap.h>
@@ -15,6 +16,18 @@ static void (*trap_handlers[256])(arch_context_t *);
 extern uint64_t trap_stubs[256];
 
 static spinlock_t trap_spinlock;
+
+// Names from the SDM, Vol. 3A, Table 7-1.
+static const char *const trap_exception_names[0x20] = {
+    "Divide error", "Debug exception", "NMI", "Breakpoint",
+    "Overflow", "BOUND range exceeded", "Invalid opcode", "Device not available",
+    "Double fault", "Coprocessor segment overrun", "Invalid TSS", "Segment not present",
+    "Stack-segment fault", "General protection", "Page fault", "Reserved",
+    "x87 FPU floating-point error", "Alignment check", "Machine check", "SIMD floating-point exception",
+    "Virtualization exception", "Control protection exception", "Reserved", "Reserved",
+    "Reserved", "Reserved", "Reserved", "Reserved",
+    "Reserved", "Reserved", "Reserved", "Reserved",
+};
 
 static void trap_load_idt() {
     dtr_t idtr = (dtr_t) {
@@ -72,6 +85,7 @@ void trap(arch_context_t *regs) {
         return;
     }
 
+    if (regs->intno < 0x20 && (regs->cs & 3)) process_crash(trap_exception_names[regs->intno], regs->rip);
     if (regs->intno < 0x20) kabort_with_ctx(regs, "HART exception in kernel mode");
 
     // Without an EOI, the LAPIC would block every interrupt at this priority or lower.

@@ -267,7 +267,8 @@ static inline void jmp(void* addr) { __asm__ volatile("jmp *%0":: "r"(addr)); }
 #define LAPIC_ALL_HARTS_BUT_ME 0xFDEFDEFD
 
 typedef struct {
-    gdttss_t gdttss;
+    gdttss_t     gdttss;
+    amd64_tss_t *tss;
 
     bool     tlb_ready;
     uint64_t tlb_generation;

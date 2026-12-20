@@ -8,8 +8,10 @@
 #include <stdint.h>
 
 typedef struct mp_hart {
-    // Must stay first: the architecture finds the current HART through it.
+    // These three must stay first, in this order: the architecture's entry code reaches them at fixed offsets.
     struct mp_hart *self;
+    uintptr_t       kernel_stack;
+    uintptr_t       user_stack;
 
     uint32_t id;
     uint32_t hwid;

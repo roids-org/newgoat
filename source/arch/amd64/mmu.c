@@ -92,7 +92,7 @@ ngstatus_t mmu_arch_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size)
 
     *pte = 0;
 
-    if (pm == pm_current) invlpg(virt);
+    invlpg(virt);
     return NGS_OK;
 }
 
@@ -154,7 +154,7 @@ static ngstatus_t mmu_map_single_locked(pagemap_t *pm, uintptr_t virt, uintptr_t
     *replaced = *pte & PTE_PRESENT;
     *pte = phys | mmu_prot_to_pte_flags(prot) | mmu_cache_to_pte_flags(cache, size) | (size != size_4k ? PTE_PS : 0);
 
-    if (pm == pm_current) invlpg(virt);
+    invlpg(virt);
     return NGS_OK;
 }
 

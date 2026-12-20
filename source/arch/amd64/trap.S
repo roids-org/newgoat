@@ -1,4 +1,16 @@
 // The frame is 16-byte aligned on entry (SDM Vol. 3A, 7.14.2), and the pushes below keep the FXSAVE area aligned too.
+// Interrupts from ring 3 swap in the kernel's GS base, and clear the DF and MXCSR the user may have changed.
+
+// The saved CS, past the 15 registers, the vector and the error code.
+#define TRAP_FRAME_CS (15 * 8 + 16 + 8)
+
+.section .rodata
+.balign 4
+trap_mxcsr_default:
+    .long 0x1F80
+
+.section .text
+
 .macro TRAP_NOERR num
 .global trap_no\num
 trap_no\num:
@@ -21,12 +33,23 @@ trap_no\num:
     pushq %r14
     pushq %r15
 
+    cld
+    testb $3, TRAP_FRAME_CS(%rsp)
+    jz 1f
+    swapgs
+1:
     mov %rsp, %rdi
     sub $512, %rsp
     fxsave64 (%rsp)
+    ldmxcsr trap_mxcsr_default(%rip)
     call trap
     fxrstor64 (%rsp)
     add $512, %rsp
+
+    testb $3, TRAP_FRAME_CS(%rsp)
+    jz 2f
+    swapgs
+2:
 
     popq %r15
     popq %r14
@@ -69,12 +92,23 @@ trap_no\num:
     pushq %r14
     pushq %r15
 
+    cld
+    testb $3, TRAP_FRAME_CS(%rsp)
+    jz 1f
+    swapgs
+1:
     mov %rsp, %rdi
     sub $512, %rsp
     fxsave64 (%rsp)
+    ldmxcsr trap_mxcsr_default(%rip)
     call trap
     fxrstor64 (%rsp)
     add $512, %rsp
+
+    testb $3, TRAP_FRAME_CS(%rsp)
+    jz 2f
+    swapgs
+2:
 
     popq %r15
     popq %r14

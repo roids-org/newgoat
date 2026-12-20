@@ -6,6 +6,7 @@
 #include <ng/mm/pmm.h>
 #include <ng/mm/vaa.h>
 #include <ng/mp.h>
+#include <ng/proc.h>
 #include <ng/sched.h>
 #include <ng/sync/spinlock.h>
 #include <ng/time.h>
@@ -105,6 +106,9 @@ static void sched_switch_locked(sched_hart_t *sh) {
     sh->current = next;
     sched_arm_slice_locked(sh);
 
+    if (next->process != prev->process) mmu_pm_activate(next->process ? next->process->pagemap : pm_kernel);
+    arch_thread_prepare(next);
+
     arch_thread_switch(&prev->sp, next->sp);
     sched_after_switch(sh);
 }
@@ -175,6 +179,7 @@ static void sched_setup_thread(thread_t *thread, const char *name, sched_hart_t 
     thread->id    = __atomic_fetch_add(&sched_next_id, 1, __ATOMIC_RELAXED);
     thread->state = state;
     thread->hart  = sh;
+    thread->process = nullptr;
     thread->next  = nullptr;
     thread->sleep_event = (time_event_t) {};
     snprintf(thread->name, sizeof(thread->name), "%s", name);
@@ -279,6 +284,10 @@ ngstatus_t sched_init() {
 }
 
 ngstatus_t thread_create(const char *name, void (*entry)(void *arg), void *arg, thread_t **out_thread) {
+    return thread_create_in(nullptr, name, entry, arg, out_thread);
+}
+
+ngstatus_t thread_create_in(process_t *process, const char *name, void (*entry)(void *arg), void *arg, thread_t **out_thread) {
     if (!sched_ready) return NGS_NOT_INITIALIZED;
     if (!name || !entry) return NGS_INVALID_PARAMETER;
 
@@ -290,6 +299,7 @@ ngstatus_t thread_create(const char *name, void (*entry)(void *arg), void *arg, 
     if (status != NGS_OK) return status;
 
     sched_setup_thread(thread, name, sh, THREAD_READY);
+    thread->process = process;
     thread->sp = arch_thread_stack_init(thread->stack_top, entry, arg);
     if (out_thread) *out_thread = thread;
 

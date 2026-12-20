@@ -13,7 +13,9 @@
 #include <ng/status.h>
 #include <ng/sec/rng.h>
 #include <ng/sec/rng_epool.h>
+#include <ng/proc.h>
 #include <ng/sched.h>
+#include <ng/syscall.h>
 #include <ng/time.h>
 #include <ng/trap.h>
 #include <printf.h>
@@ -54,12 +56,16 @@ void kmain() {
     if (date_status != NGS_OK) klwarn("Couldn't initialize the date: %s", ngstatus_string(date_status));
 
     KINIT("scheduler", sched_init());
+    KINIT("syscalls", arch_syscall_init_current_hart());
     KINIT("secondary HARTs", mp_bringup_harts());
 
     rng_init();
 
     modm_init_allbuiltin();
     modm_load_bootmodules();
+
+    auto init_status = process_start_init();
+    if (init_status != NGS_OK) klwarn("Couldn't start the first process: %s", ngstatus_string(init_status));
 
     klinfo("We have nothing to do.");
 

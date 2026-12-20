@@ -19,6 +19,15 @@ ngstatus_t arch_sched_init() {
     return trap_register(SCHED_KICK_VECTOR, sched_kick_handler);
 }
 
+// Interrupts and syscalls from ring 3 land on the top of the incoming thread's stack.
+void arch_thread_prepare(thread_t *thread) {
+    if (!thread->stack_top) return;
+
+    auto hart = mp_current();
+    hart->kernel_stack = thread->stack_top;
+    ((mp_hart_amd64_t *)hart->prv_data)->tss->rsp0 = thread->stack_top;
+}
+
 void arch_sched_kick(mp_hart_t *hart) {
     lapic_ipi(hart->hwid, SCHED_KICK_VECTOR);
 }

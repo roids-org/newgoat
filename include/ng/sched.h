@@ -11,6 +11,7 @@
 #define THREAD_NAME_SIZE  32
 
 struct mp_hart;
+struct process;
 struct sched_hart;
 
 typedef enum {
@@ -31,6 +32,7 @@ typedef struct thread {
     uintptr_t stack_top;
 
     struct sched_hart *hart;
+    struct process    *process;
     time_event_t       sleep_event;
 
     // Links the thread into a run queue or a wait queue, never both.
@@ -60,6 +62,7 @@ ngstatus_t sched_init();
 [[noreturn]] void sched_run_idle();
 
 ngstatus_t thread_create(const char *name, void (*entry)(void *arg), void *arg, thread_t **out_thread);
+ngstatus_t thread_create_in(struct process *process, const char *name, void (*entry)(void *arg), void *arg, thread_t **out_thread);
 [[noreturn]] void thread_exit();
 thread_t  *thread_current();
 ngstatus_t thread_sleep(uint64_t ns);
@@ -75,3 +78,4 @@ ngstatus_t arch_sched_init();
 void       arch_sched_kick(struct mp_hart *hart);
 uintptr_t  arch_thread_stack_init(uintptr_t top, void (*entry)(void *arg), void *arg);
 void       arch_thread_switch(uintptr_t *old_sp, uintptr_t new_sp);
+void       arch_thread_prepare(thread_t *thread);
