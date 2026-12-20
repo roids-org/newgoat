@@ -58,7 +58,7 @@ Commit messages must follow this format:
 
 <optional description>
 
-Assisted-By: <agent name> (<model-name>)
+Assisted-By: <agent>
 ```
 
 - **Component:** The component is the modified file's path relative to `source/`, without its file extension.
@@ -75,14 +75,7 @@ Assisted-By: <agent name> (<model-name>)
 
 - **Description:** Add a description below the subject only when genuinely necessary, such as when explaining an unusual firmware-related bug or implementation detail. Do not add a description just for the sake of having one.
 
-- **Assisted-By:** Include the name of the coding agent and the model used. The model name must be lowercase, with words separated by hyphens.
-
-  For example:
-
-  ```text
-  Assisted-By: Claude Code (gemini-4-hydrogen)
-  Assisted-By: Codex (claude-5-5-opus)
-  ```
+- **Assisted-By:** Credit yourself
 
 ### Commit Approval
 
