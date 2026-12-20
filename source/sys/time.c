@@ -4,12 +4,18 @@
 #include <ng/sync/spinlock.h>
 #include <ng/time.h>
 #include <stdbool.h>
+#include <stdckdint.h>
 #include <stdint.h>
 
 #define KLOG_COMPONENT "k/time"
 
 #define TIME_MULT_SHIFT 32
+#define TIME_MAX_COUNTERS 8
+// Calibration measures over 1/20 s, i.e. 50 ms.
+#define TIME_CALIBRATION_DIVISOR 20
 
+static time_counter_t           *time_counters[TIME_MAX_COUNTERS];
+static size_t                    time_counter_count;
 static const time_counter_t     *time_counter;
 static const time_event_timer_t *time_timer;
 static uint64_t                  time_counter_mult;
@@ -26,13 +32,67 @@ uint64_t time_mult(uint64_t from_hz, uint64_t to_hz) {
     return (to_hz << TIME_MULT_SHIFT) / from_hz;
 }
 
-ngstatus_t time_register_counter(const time_counter_t *counter) {
-    if (!counter || !counter->read || !counter->frequency) return NGS_INVALID_PARAMETER;
+ngstatus_t time_register_counter(time_counter_t *counter) {
+    if (!counter || !counter->read) return NGS_INVALID_PARAMETER;
 
     // Switching counters would break the continuity of time_since_boot.
-    if (time_ready) return NGS_UNSUPPORTED;
+    if (time_ready || time_counter) return NGS_UNSUPPORTED;
+    if (time_counter_count == TIME_MAX_COUNTERS) return NGS_OUT_OF_MEMORY;
 
-    if (!time_counter || counter->rating > time_counter->rating) time_counter = counter;
+    time_counters[time_counter_count++] = counter;
+    return NGS_OK;
+}
+
+static const time_counter_t *time_best_counter(bool calibrated_only) {
+    const time_counter_t *best = nullptr;
+
+    for (size_t i = 0; i < time_counter_count; i++) {
+        auto counter = time_counters[i];
+        if (!counter->frequency && calibrated_only) continue;
+        if (!best || counter->rating > best->rating) best = counter;
+    }
+
+    return best;
+}
+
+static ngstatus_t time_calibrate(time_counter_t *counter, const time_counter_t *reference) {
+    uint64_t window = reference->frequency / TIME_CALIBRATION_DIVISOR;
+
+    uint64_t reference_start = reference->read();
+    uint64_t start = counter->read();
+
+    uint64_t reference_elapsed;
+    do reference_elapsed = reference->read() - reference_start;
+    while (reference_elapsed < window);
+
+    uint64_t ticks = counter->read() - start;
+
+    uint64_t scaled;
+    if (ckd_mul(&scaled, ticks, reference->frequency)) return NGS_UNSUPPORTED;
+
+    counter->frequency = scaled / reference_elapsed;
+    if (!counter->frequency) return NGS_FAILURE;
+
+    klinfo("Calibrated %s at %llu Hz against %s", counter->name, counter->frequency, reference->name);
+    return NGS_OK;
+}
+
+static ngstatus_t time_select_counter() {
+    auto reference = time_best_counter(true);
+    if (!reference) return NGS_UNSUPPORTED;
+
+    for (size_t i = 0; i < time_counter_count; i++) {
+        auto counter = time_counters[i];
+        if (counter->frequency) continue;
+
+        auto status = time_calibrate(counter, reference);
+        if (status != NGS_OK) {
+            klwarn("Couldn't calibrate %s: %s", counter->name, ngstatus_string(status));
+            counter->frequency = 0;
+        }
+    }
+
+    time_counter = time_best_counter(true);
     return NGS_OK;
 }
 
@@ -153,7 +213,9 @@ ngstatus_t time_init() {
 
     auto status = arch_time_init_counters();
     if (status != NGS_OK) return status;
-    if (!time_counter) return NGS_UNSUPPORTED;
+
+    status = time_select_counter();
+    if (status != NGS_OK) return status;
 
     time_counter_mult = time_mult(time_counter->frequency, TIME_NS_PER_SEC);
     if (!time_counter_mult) return NGS_UNSUPPORTED;

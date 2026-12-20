@@ -26,6 +26,7 @@ typedef struct time_hart {
 
 typedef struct time_counter {
     const char *name;
+    // 0 lets the time layer calibrate it against another counter.
     uint64_t    frequency;
     uint32_t    rating;
 
@@ -44,7 +45,7 @@ typedef struct time_event_timer {
 ngstatus_t time_init();
 ngstatus_t time_init_current_hart();
 
-ngstatus_t time_register_counter(const time_counter_t *counter);
+ngstatus_t time_register_counter(time_counter_t *counter);
 ngstatus_t time_register_event_timer(const time_event_timer_t *timer);
 void       time_event_timer_fired();
 
