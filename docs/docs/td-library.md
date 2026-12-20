@@ -28,6 +28,7 @@ A collection of specs. Mainly used for AI agents, but you can use it to have res
 ## Boot & Firmware
 
 - Limine Boot Protocol: [https://github.com/limine-bootloader/limine-protocol/blob/trunk/PROTOCOL.md](https://github.com/limine-bootloader/limine-protocol/blob/trunk/PROTOCOL.md)
+- Limine Configuration File (v12.x): [https://github.com/Limine-Bootloader/Limine/blob/v12.x/CONFIG.md](https://github.com/Limine-Bootloader/Limine/blob/v12.x/CONFIG.md)
 - UEFI Specification 2.11: [https://uefi.org/specs/UEFI/2.11/](https://uefi.org/specs/UEFI/2.11/)
 - ACPI Specification 6.6: [https://uefi.org/specs/ACPI/6.6/](https://uefi.org/specs/ACPI/6.6/)
 - Devicetree Specification v0.4: https://github.com/devicetree-org/devicetree-specification/releases/download/v0.4/devicetree-specification-v0.4.pdf
