@@ -245,6 +245,12 @@ inline void load_cr3(uint64_t cr3) {
     __asm__ volatile("mov %0, %%cr3":: "r"(cr3));
 }
 
+inline uint64_t read_cr3(void) {
+    uint64_t cr3;
+    __asm__ volatile("mov %%cr3, %0": "=r"(cr3));
+    return cr3;
+}
+
 /* @brief Invalidate a page */
 inline void invlpg(uint64_t addr) {
     __asm__ volatile("invlpg (%0)":: "r"(addr) : "memory");
@@ -268,6 +274,16 @@ inline void jmp(void* addr) { __asm__ volatile("jmp *%0":: "r"(addr)); }
 
 #define LAPIC_ALL_HARTS        0xFFEFFEFF
 #define LAPIC_ALL_HARTS_BUT_ME 0xFDEFDEFD
+
+typedef struct {
+    gdttss_t gdttss;
+
+    bool     tlb_ready;
+    uint64_t tlb_generation;
+} mp_hart_amd64_t;
+
+ngstatus_t tlb_init(void);
+void       tlb_init_current_hart(void);
 
 gdttss_t *gdttss_early(void);
 void gdttss_init(gdttss_t *ctx);

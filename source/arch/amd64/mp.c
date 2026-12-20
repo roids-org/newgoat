@@ -14,10 +14,6 @@
 
 #define KLOG_COMPONENT "k/arch/mp"
 
-typedef struct {
-    gdttss_t gdttss;
-} mp_hart_amd64_t;
-
 [[gnu::used, gnu::section(".limine_requests")]]
 static volatile struct limine_mp_request mp_request = {
     .id = LIMINE_MP_REQUEST_ID,
@@ -43,13 +39,16 @@ atomic_uint_fast64_t counter = 0;
     trap_load_current_cpu();
 
     mmu_pm_activate(pm_kernel);
-    if (lapic_init_current_cpu() != NGS_OK)
-        klwarn("Couldn't initialize LAPIC for HART %u.", hart->id);
+    if (lapic_init_current_cpu() == NGS_OK) tlb_init_current_hart();
+    else klwarn("Couldn't initialize LAPIC for HART %u.", hart->id);
 
     klinfo("HART %u is now online.", hart->id);
     
     atomic_fetch_add(&counter, 1);
-    for (;;);
+
+    trap_enable();
+    
+    for (;;) hlt();
 }
 
 ngstatus_t mp_arch_finish_register(mp_hart_t *hart) {
@@ -76,6 +75,10 @@ ngstatus_t mp_bringup_harts() {
 
     if (mp_current_hwid() != response->bsp_lapic_id)
         return NGS_EXPECTATION_FAILED;
+
+    auto status = tlb_init();
+    if (status != NGS_OK) return status;
+    tlb_init_current_hart();
 
     for (uint64_t i = 0; i < response->cpu_count; i++) {
         uint64_t oldctr = atomic_load(&counter);
