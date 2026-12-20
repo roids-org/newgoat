@@ -38,7 +38,9 @@ atomic_uint_fast64_t counter = 0;
 
     auto hart_amd64 = (mp_hart_amd64_t *)hart->prv_data;
 
+    // Reloading the segment registers cleared the GS base.
     gdttss_init(&hart_amd64->gdttss);
+    mp_arch_set_current(hart);
     trap_load_current_cpu();
 
     mmu_pm_activate(pm_kernel);
@@ -67,6 +69,16 @@ ngstatus_t mp_arch_finish_register(mp_hart_t *hart) {
     memset(hart->prv_data, 0, sizeof(mp_hart_amd64_t));
 
     return NGS_OK;
+}
+
+void mp_arch_set_current(mp_hart_t *hart) {
+    wrmsr(MSR_IA32_GS_BASE, (uintptr_t)hart);
+}
+
+mp_hart_t *mp_arch_current() {
+    mp_hart_t *hart;
+    __asm__ volatile("mov %%gs:0, %0" : "=r"(hart));
+    return hart;
 }
 
 uint32_t mp_current_hwid() {

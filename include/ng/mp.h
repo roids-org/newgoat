@@ -7,6 +7,9 @@
 #include <stdint.h>
 
 typedef struct mp_hart {
+    // Must stay first: the architecture finds the current HART through it.
+    struct mp_hart *self;
+
     uint32_t id;
     uint32_t hwid;
 
@@ -21,7 +24,10 @@ size_t     mp_hart_count();
 
 mp_hart_t *mp_register_current();
 mp_hart_t *mp_current();
+mp_hart_t *mp_first_hart();
 uint32_t   mp_current_hwid();
 
 ngstatus_t mp_bringup_harts();
 ngstatus_t mp_arch_finish_register(mp_hart_t *hart);
+void       mp_arch_set_current(mp_hart_t *hart);
+mp_hart_t *mp_arch_current();

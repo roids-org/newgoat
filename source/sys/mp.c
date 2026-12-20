@@ -42,7 +42,10 @@ mp_hart_t *mp_register_current() {
     scoped_spinlock_irqsr(&mp_spinlock);
 
     for (mp_hart_t *hart = mp_harts; hart; hart = hart->next) {
-        if (hart->hwid == hwid) return hart;
+        if (hart->hwid != hwid) continue;
+
+        mp_arch_set_current(hart);
+        return hart;
     }
 
     if (mp_registered_count > UINT32_MAX) return nullptr;
@@ -52,6 +55,7 @@ mp_hart_t *mp_register_current() {
 
     mp_hart_t *hart = hhdmptr(physical);
     *hart = (mp_hart_t) {
+        .self = hart,
         .id = (uint32_t)mp_registered_count,
         .hwid = hwid,
         .next = nullptr,
@@ -66,19 +70,20 @@ mp_hart_t *mp_register_current() {
     else mp_harts = hart;
     mp_harts_tail = hart;
     mp_registered_count++;
-    
+
+    mp_arch_set_current(hart);
     return hart;
 }
 
+// Only valid once the current HART is registered.
 mp_hart_t *mp_current() {
     if (!mp_ready) return nullptr;
+    return mp_arch_current();
+}
 
-    uint32_t hwid = mp_current_hwid();
+mp_hart_t *mp_first_hart() {
+    if (!mp_ready) return nullptr;
+
     scoped_spinlock_irqsr(&mp_spinlock);
-
-    for (mp_hart_t *hart = mp_harts; hart; hart = hart->next) {
-        if (hart->hwid == hwid) return hart;
-    }
-
-    return nullptr;
+    return mp_harts;
 }
