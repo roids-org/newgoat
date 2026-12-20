@@ -53,13 +53,25 @@ $(BUILDDIR)/test/%.ngk: test/%.c
 	$(LD) -shared -nostdlib -z now -z max-page-size=0x1000 -o $@ $@.o
 	printf '\053' | dd of=$@ bs=1 seek=7 count=1 conv=notrunc status=none
 
-$(TESTDISKDIR): $(BUILDDIR)/limine-binary $(OUTPUT) limine.conf $(TESTMODS)
+# User programs are static PIEs: Newgoat doesn't load static executables.
+TESTPROGCFLAGS := -O2 -Wall -Wextra -std=c2y -ffreestanding -fPIE -fno-stack-protector \
+	-target x86_64-unknown-none-elf
+
+TESTPROGS := $(BUILDDIR)/test/syscall-hello.elf
+
+$(BUILDDIR)/test/%.elf: test/%.c
+	mkdir -p $(dir $@)
+	$(CC) $(TESTPROGCFLAGS) -c $< -o $@.o
+	$(LD) -pie --no-dynamic-linker -nostdlib -z now -z max-page-size=0x1000 -e _start -o $@ $@.o
+
+$(TESTDISKDIR): $(BUILDDIR)/limine-binary $(OUTPUT) limine.conf $(TESTMODS) $(TESTPROGS)
 	rm -rf $(TESTDISKDIR)
 	mkdir -p $(TESTDISKDIR)/EFI/BOOT
 	cp -v $(BUILDDIR)/limine-binary/BOOT*.EFI $(TESTDISKDIR)/EFI/BOOT/
 	cp -v limine.conf $(TESTDISKDIR)/EFI/BOOT/
 	cp -v $(OUTPUT) $(TESTDISKDIR)/
 	cp -v $(TESTMODS) $(TESTDISKDIR)/
+	cp -v $(TESTPROGS) $(TESTDISKDIR)/
 
 .PHONY: test-clean
 test-clean:
