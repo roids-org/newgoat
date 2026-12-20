@@ -2,4 +2,5 @@
 
 #include <acpi/base.h>
 #include <acpi/madt.h>
+#include <acpi/mcfg.h>
 #include <acpi/xsdt.h>
