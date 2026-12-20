@@ -1,7 +1,16 @@
+#include "elf/internal.h"
 #include <elf.h>
+#include <elf_ng.h>
+#include <ng/align.h>
 #include <ng/exec.h>
+#include <ng/exec/elf.h>
+#include <ng/log.h>
+#include <ng/mm/baseops.h>
 #include <ng/status.h>
+#include <ng/util/string.h>
 #include <stddef.h>
+
+#define KLOG_COMPONENT "k/exec/elf"
 
 constexpr unsigned char elf_current_machine =
 #ifdef __x86_64__
@@ -61,6 +70,40 @@ ngstatus_t elf_match(void *base, size_t size) {
     return NGS_OK;
 }
 
+static ngstatus_t elf_validate_segments(const uint8_t *file, size_t size, const Elf64_Ehdr *ehdr) {
+    auto phdrs = (const Elf64_Phdr *)(file + ehdr->e_phoff);
+    auto first = true;
+    uint64_t prev_end = 0;
+
+    for (size_t i = 0; i < ehdr->e_phnum; i++) {
+        auto phdr = &phdrs[i];
+        if (phdr->p_type != PT_LOAD) continue;
+
+        if (phdr->p_filesz > phdr->p_memsz) 
+            return NGS_EXEC_INVALID_FMT;
+        if (!elf_in_bounds(phdr->p_offset, phdr->p_filesz, size)) return NGS_CORRUPT;
+
+        if ((phdr->p_flags & PF_W) && (phdr->p_flags & PF_X)) {
+            klerrr("Refusing a writable & executable segment");
+            return NGS_EXEC_UNSUPPORTED_FMT;
+        }
+
+        if (phdr->p_vaddr > UINT64_MAX - phdr->p_memsz - PAGE_SIZE_4K) return NGS_EXEC_INVALID_FMT;
+
+        auto start = phdr->p_vaddr & ~(PAGE_SIZE_4K - 1);
+        auto end   = align_up(phdr->p_vaddr + phdr->p_memsz, PAGE_SIZE_4K);
+
+        // Segments are sorted by p_vaddr. Two segments sharing a page couldn't
+        // each get their own permissions.
+        if (!first && start < prev_end) return NGS_EXEC_UNSUPPORTED_FMT;
+
+        first    = false;
+        prev_end = end;
+    }
+
+    return NGS_OK;
+}
+
 ngstatus_t elf_validate(void *base, size_t size) {
     if (!base || !size)            return NGS_INVALID_PARAMETER;
     if (size < sizeof(Elf64_Ehdr)) return NGS_CORRUPT;
@@ -79,7 +122,6 @@ ngstatus_t elf_validate(void *base, size_t size) {
         return NGS_EXEC_UNSUPPORTED_FMT;
 
     if (ehdr->e_machine != elf_current_machine) return NGS_EXEC_WRONG_ARCH;
-
 
     if (ehdr->e_type == ET_NONE)
         return NGS_EXEC_INVALID_FMT;
@@ -100,6 +142,14 @@ ngstatus_t elf_validate(void *base, size_t size) {
         // and won't need to support relocatable objects.
         return NGS_EXEC_UNSUPPORTED_FMT;
     
+    if (ehdr->e_phnum && ehdr->e_phentsize != sizeof(Elf64_Phdr)) return NGS_EXEC_INVALID_FMT;
+
+    auto phdrs_size = (uint64_t)ehdr->e_phnum * sizeof(Elf64_Phdr);
+    if (!elf_in_bounds(ehdr->e_phoff, phdrs_size, size)) return NGS_CORRUPT;
+
+    auto status = elf_validate_segments(base, size, ehdr);
+    if (status != NGS_OK) return status;
+
     if (ehdr->e_type == ET_DYN && 
             elf_lookup_first_phdr(base, ehdr, PT_DYNAMIC, nullptr) != NGS_OK)
         return NGS_EXEC_INVALID_FMT;
@@ -119,6 +169,12 @@ ngstatus_t elf_gettype(void *base, size_t size, exec_ftype *out) {
         ehdr->e_ident[EI_MAG2] != ELFMAG2 ||
         ehdr->e_ident[EI_MAG3] != ELFMAG3)
         return NGS_EXEC_NOT_MATCHING;
+
+    if (ehdr->e_type == ET_DYN &&
+        ehdr->e_ident[EI_OSABI] == ELFOSABI_NEWGOATK) {
+        *out = EXEC_KERNEL_MODULE;
+        return NGS_OK;
+    }
 
     if (ehdr->e_type == ET_DYN) {
         Elf64_Dyn *d;
@@ -140,5 +196,160 @@ ngstatus_t elf_gettype(void *base, size_t size, exec_ftype *out) {
         return NGS_OK;
     }
         
+    return NGS_OK;
+}
+
+static ngstatus_t elf_image_compute_span(elf_image_t *img) {
+    uint64_t vmin = UINT64_MAX;
+    uint64_t vmax = 0;
+
+    for (size_t i = 0; i < img->ehdr->e_phnum; i++) {
+        auto phdr = &img->phdrs[i];
+        if (phdr->p_type != PT_LOAD) continue;
+
+        // The span is only 4 KiB-aligned, so larger alignments can't be honored.
+        if (phdr->p_align > PAGE_SIZE_4K) return NGS_EXEC_UNSUPPORTED_FMT;
+
+        auto start = phdr->p_vaddr & ~(PAGE_SIZE_4K - 1);
+        auto end   = align_up(phdr->p_vaddr + phdr->p_memsz, PAGE_SIZE_4K);
+
+        if (start < vmin) vmin = start;
+        if (end > vmax)   vmax = end;
+    }
+
+    if (vmin >= vmax) return NGS_EXEC_INVALID_FMT;
+
+    img->vmin = vmin;
+    img->span = vmax - vmin;
+    return NGS_OK;
+}
+
+ngstatus_t elf_image_open(const void *file, size_t size, elf_image_t *out) {
+    if (!file || !out) return NGS_INVALID_PARAMETER;
+    if (size < sizeof(Elf64_Ehdr)) return NGS_CORRUPT;
+
+    elf_image_t img = {
+        .file      = file,
+        .file_size = size,
+        .ehdr      = file,
+    };
+
+    auto status = elf_validate((void *)file, size);
+    if (status != NGS_OK) return status;
+
+    img.phdrs = (const Elf64_Phdr *)(img.file + img.ehdr->e_phoff);
+
+    if ((status = elf_image_compute_span(&img)) != NGS_OK) 
+        return status;
+
+    *out = img;
+    return NGS_OK;
+}
+
+ngstatus_t elf_image_load(const elf_image_t *img, void *dest) {
+    if (!img || !dest) return NGS_INVALID_PARAMETER;
+
+    memset(dest, 0, img->span);
+
+    for (size_t i = 0; i < img->ehdr->e_phnum; i++) {
+        auto phdr = &img->phdrs[i];
+        if (phdr->p_type != PT_LOAD) continue;
+
+        auto seg = elf_image_ptr(img, dest, phdr->p_vaddr, phdr->p_memsz);
+        if (!seg) return NGS_EXEC_INVALID_FMT;
+
+        memcpy(seg, img->file + phdr->p_offset, phdr->p_filesz);
+    }
+
+    return NGS_OK;
+}
+
+static ngstatus_t elf_section_headers(const elf_image_t *img, const Elf64_Shdr **out) {
+    auto ehdr = img->ehdr;
+
+    if (!ehdr->e_shoff 
+     || ehdr->e_shentsize != sizeof(Elf64_Shdr)) 
+        return NGS_EXEC_INVALID_FMT;
+
+    // Extended section numbering isn't supported.
+    if (!ehdr->e_shnum 
+     || ehdr->e_shstrndx >= ehdr->e_shnum) 
+        return NGS_EXEC_UNSUPPORTED_FMT;
+
+    auto table_size = (uint64_t)ehdr->e_shnum * sizeof(Elf64_Shdr);
+    if (!elf_in_bounds(ehdr->e_shoff, 
+        table_size, 
+        img->file_size)) 
+        return NGS_CORRUPT;
+
+    auto shdrs  = (const Elf64_Shdr *)(img->file + ehdr->e_shoff);
+    auto strtab = &shdrs[ehdr->e_shstrndx];
+    if (!elf_in_bounds(strtab->sh_offset, 
+        strtab->sh_size, 
+        img->file_size)) 
+        return NGS_CORRUPT;
+
+    *out = shdrs;
+    return NGS_OK;
+}
+
+static const char *elf_section_name(const elf_image_t *img, 
+    const Elf64_Shdr *shdrs, 
+    const Elf64_Shdr *shdr) {
+    
+    auto strtab = &shdrs[img->ehdr->e_shstrndx];
+    if (shdr->sh_name >= strtab->sh_size) return nullptr;
+
+    auto name = (const char *)(img->file + strtab->sh_offset + shdr->sh_name);
+    return strisvalid(name, strtab->sh_size - shdr->sh_name) ? name : nullptr;
+}
+
+ngstatus_t elf_image_find_section(const elf_image_t *img, const char *name, uintptr_t *addr, size_t *size) {
+    if (!img || !name || !addr || !size) return NGS_INVALID_PARAMETER;
+
+    const Elf64_Shdr *shdrs;
+    auto status = elf_section_headers(img, &shdrs);
+    if (status != NGS_OK) return status;
+
+    for (size_t i = 0; i < img->ehdr->e_shnum; i++) {
+        auto shdr = &shdrs[i];
+        auto shdr_name = elf_section_name(img, shdrs, shdr);
+
+        if (!shdr_name || strcmp(shdr_name, name) != 0) 
+            continue;
+
+        if (!(shdr->sh_flags & SHF_ALLOC)) return NGS_EXEC_INVALID_FMT;
+        if (!elf_image_ptr(img, (void *)img->file, 
+            shdr->sh_addr, 
+            shdr->sh_size))
+            return NGS_EXEC_INVALID_FMT;
+
+        *addr = shdr->sh_addr;
+        *size = shdr->sh_size;
+        return NGS_OK;
+    }
+
+    return NGS_NOT_FOUND;
+}
+
+ngstatus_t elf_image_foreach_segment(const elf_image_t *img,
+                                     elf_segment_cb_t cb, void *ctx) {
+    if (!img || !cb) return NGS_INVALID_PARAMETER;
+
+    for (size_t i = 0; i < img->ehdr->e_phnum; i++) {
+        auto phdr = &img->phdrs[i];
+        if (phdr->p_type != PT_LOAD) continue;
+
+        uint64_t start = phdr->p_vaddr & ~(PAGE_SIZE_4K - 1);
+        uint64_t end   = align_up(phdr->p_vaddr + phdr->p_memsz, PAGE_SIZE_4K);
+
+        mmap_prot_t prot = prot_read;
+        if (phdr->p_flags & PF_W) prot |= prot_write;
+        if (phdr->p_flags & PF_X) prot |= prot_exec;
+
+        auto status = cb(start - img->vmin, end - start, prot, ctx);
+        if (status != NGS_OK) return status;
+    }
+
     return NGS_OK;
 }
