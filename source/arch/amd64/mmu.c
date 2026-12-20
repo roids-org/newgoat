@@ -54,6 +54,45 @@ static uint64_t mmu_cache_to_pte_flags(mmap_cache_t cache, mmu_size_t size) {
     return flags;
 }
 
+static uint64_t *mmu_table_of(uint64_t entry) {
+    return hhdmptr((void *)(uintptr_t)PTE_GETADDR(entry));
+}
+
+ngstatus_t mmu_arch_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size) {
+    if (!pm || !pm->ptr) return NGS_INVALID_PARAMETER;
+
+    auto page_bytes = size == size_1g ? PAGE_SIZE_1G : size == size_2m ? PAGE_SIZE_2M : PAGE_SIZE_4K;
+    if (virt % page_bytes) return NGS_INVALID_PARAMETER;
+
+    scoped_spinlock_irqsr(&pm->spinlock);
+
+    uint64_t *pl4 = pm->ptr;
+    auto pl4e = pl4[PML4_ENTRY(virt)];
+    if (!(pl4e & PTE_PRESENT)) return NGS_NOT_FOUND;
+
+    auto pte = &mmu_table_of(pl4e)[PML3_ENTRY(virt)];
+    if (!(*pte & PTE_PRESENT)) return NGS_NOT_FOUND;
+    if (size == size_1g && !(*pte & PTE_PS)) return NGS_NOT_FOUND;
+    if (size != size_1g && (*pte & PTE_PS)) return NGS_UNSUPPORTED;
+
+    if (size != size_1g) {
+        pte = &mmu_table_of(*pte)[PML2_ENTRY(virt)];
+        if (!(*pte & PTE_PRESENT)) return NGS_NOT_FOUND;
+        if (size == size_2m && !(*pte & PTE_PS)) return NGS_NOT_FOUND;
+        if (size == size_4k && (*pte & PTE_PS)) return NGS_UNSUPPORTED;
+    }
+
+    if (size == size_4k) {
+        pte = &mmu_table_of(*pte)[PML1_ENTRY(virt)];
+        if (!(*pte & PTE_PRESENT)) return NGS_NOT_FOUND;
+    }
+
+    *pte = 0;
+
+    if (pm == pm_current) invlpg(virt);
+    return NGS_OK;
+}
+
 ngstatus_t mmu_map_single(pagemap_t *pm, uintptr_t virt, uintptr_t phys, mmap_prot_t prot, mmap_cache_t cache, mmu_size_t size) {
     if (!pm || !pm->ptr || !virt || !(prot & prot_read))
         return NGS_INVALID_PARAMETER;
