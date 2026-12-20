@@ -78,8 +78,6 @@ static void rng_feed_boomentropy() {
     bootentropy.value_count = 0;
 }
 
-// Must be called with g_rng.lock held. While unseeded the key is all zeroes,
-// so the XOR simply installs the fresh key.
 static ngstatus_t rng_reseed_locked() {
     uint8_t fresh[CHACHA20_KEY_SIZE];
     _Defer { memzero_explicit(fresh, sizeof(fresh)); }
@@ -94,7 +92,6 @@ static ngstatus_t rng_reseed_locked() {
     return NGS_OK;
 }
 
-// Must be called with g_rng.lock held, with 0 < len <= RNG_CHUNK_SIZE.
 static void rng_generate_locked(uint8_t *dst, size_t len) {
     uint8_t block[CHACHA20_BLOCK_SIZE];
     _Defer { memzero_explicit(block, sizeof(block)); }
