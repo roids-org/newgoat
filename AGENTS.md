@@ -58,7 +58,7 @@ Commit messages must follow this format:
 
 <optional description>
 
-Assisted-By: <agent>
+Co-Authored-By: <agent>
 ```
 
 - **Component:** The component is the modified file's path relative to `source/`, without its file extension.
@@ -75,7 +75,7 @@ Assisted-By: <agent>
 
 - **Description:** Add a description below the subject only when genuinely necessary, such as when explaining an unusual firmware-related bug or implementation detail. Do not add a description just for the sake of having one.
 
-- **Assisted-By:** Credit yourself
+- **Co-Authored-By:** Credit yourself
 
 ### Commit Approval
 
