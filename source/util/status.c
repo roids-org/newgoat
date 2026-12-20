@@ -24,6 +24,20 @@ const char *ngstatus_string(ngstatus_t status) {
             return "The requested resource was not found";
         case NGS_ALREADY_EXISTS:
             return "The requested resource already exists";
+        case NGS_CORRUPT:
+            return "The resource is corrupt";
+        case NGS_UNSUPPORTED:
+            return "The operation is unsupported";
+
+        case NGS_EXEC_NOT_MATCHING:
+            return "The executable is not a match for this executable loader.";
+        case NGS_EXEC_WRONG_ARCH:
+            return "The executable is not built for this machine's architecture.";
+        case NGS_EXEC_UNSUPPORTED_FMT:
+            return "The executable's format isn't supported by the executable loader.";
+        case NGS_EXEC_INVALID_FMT:
+            return "The executable is invalid.";
+        
         default:
             return "An unknown error occurred";
     }

@@ -23,6 +23,9 @@ nav = [
     ]}
   ]},
   { "Technical" = [
+    { "Guides" = [
+      { "Writing an EBL" = "guides/writing-an-ebl.md" }
+    ]},
     { "Drivers" = "drivers.md" },
   ]},
   { "Miscellaneous" = [
