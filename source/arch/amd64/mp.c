@@ -8,6 +8,7 @@
 #include <ng/mm/pmm.h>
 #include <ng/mp.h>
 #include <ng/status.h>
+#include <ng/time.h>
 #include <ng/trap.h>
 #include <stdatomic.h>
 #include <stddef.h>
@@ -41,8 +42,12 @@ atomic_uint_fast64_t counter = 0;
     trap_load_current_cpu();
 
     mmu_pm_activate(pm_kernel);
-    if (lapic_init_current_cpu() == NGS_OK) tlb_init_current_hart();
-    else klwarn("Couldn't initialize LAPIC for HART %u.", hart->id);
+    if (lapic_init_current_cpu() == NGS_OK) {
+        tlb_init_current_hart();
+
+        auto status = time_init_current_hart();
+        if (status != NGS_OK) klwarn("Couldn't initialize time for HART %u: %s", hart->id, ngstatus_string(status));
+    } else klwarn("Couldn't initialize LAPIC for HART %u.", hart->id);
 
     klinfo("HART %u is now online.", hart->id);
     

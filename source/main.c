@@ -12,6 +12,7 @@
 #include <ng/status.h>
 #include <ng/sec/rng.h>
 #include <ng/sec/rng_epool.h>
+#include <ng/time.h>
 #include <ng/trap.h>
 #include <printf.h>
 #include <stdint.h>
@@ -45,6 +46,7 @@ void kmain() {
     KINIT("ACPI", acpi_init());
     KINIT("interrupt controller", arch_irq_init());
     KINIT("MP manager", mp_init());
+    KINIT("time", time_init());
     KINIT("secondary HARTs", mp_bringup_harts());
 
     rng_init();

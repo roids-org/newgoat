@@ -10,6 +10,7 @@ ngstatus_t lapic_init_current_cpu();
 uint32_t   lapic_id();
 void       lapic_eoi();
 ngstatus_t lapic_ipi(uint32_t dest_apic_id, uint8_t vector);
+ngstatus_t lapic_tmr_init();
 
 ngstatus_t ioapic_init();
 ngstatus_t ioapic_irq_to_gsi(uint8_t irq, uint32_t *out_gsi, uint16_t *out_flags);

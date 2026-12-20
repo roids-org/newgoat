@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ng/status.h>
+#include <ng/time.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -10,6 +11,7 @@ typedef struct mp_hart {
     uint32_t hwid;
 
     void *prv_data;
+    time_hart_t time;
 
     struct mp_hart *next;
 } mp_hart_t;

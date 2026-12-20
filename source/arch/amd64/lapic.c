@@ -7,6 +7,7 @@
 #include <ng/mm/vaa.h>
 #include <ng/status.h>
 #include <ng/sync/spinlock.h>
+#include <ng/time.h>
 #include <ng/trap.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -31,6 +32,9 @@
 #define LAPIC_REG_LVT_LNT0 0x350u
 #define LAPIC_REG_LVT_LNT1 0x360u
 #define LAPIC_REG_LVT_ERR  0x370u
+#define LAPIC_REG_TMR_INIT 0x380u
+#define LAPIC_REG_TMR_CUR  0x390u
+#define LAPIC_REG_TMR_DIV  0x3E0u
 
 #define LAPIC_SVR_ENABLE         (1u << 8)
 #define LAPIC_ICR_DELIV_STAT     (1u << 12)
@@ -47,10 +51,18 @@
 #define LAPIC_LVT_TRIG_LEVEL     (1u << 15)
 #define LAPIC_LVT_MASK           (1u << 16)
 
+#define LAPIC_TMR_DIV_16         0x3u
+#define LAPIC_TMR_VECTOR         0xFD
+#define LAPIC_TMR_MAX_COUNT      0xFFFF'FFFFu
+#define LAPIC_TMR_CALIBRATION_NS 10'000'000ull
+
 static bool               lapic_x2apic;
 static uintptr_t          lapic_xapic_pbase;
 static volatile uint32_t *lapic_xapic_mmio;
 static bool               lapic_ready;
+static uint64_t           lapic_tmr_frequency;
+static uint64_t           lapic_tmr_mult;
+static time_event_timer_t lapic_tmr = { .name = "LAPIC timer" };
 
 static ngstatus_t lapic_xapic_map_mmio(uintptr_t phys, volatile uint32_t **out_virt) {
     if (!out_virt || !vaa_kernel_ctx || !pm_kernel) return NGS_NOT_INITIALIZED;
@@ -189,4 +201,58 @@ ngstatus_t lapic_ipi(uint32_t dest_apic_id, uint8_t vector) {
 
     lapic_write(LAPIC_REG_ICR_LOW, icr);
     return NGS_OK;
+}
+
+static void lapic_tmr_fired(arch_context_t *context) {
+    (void)context;
+
+    lapic_eoi();
+    time_event_timer_fired();
+}
+
+static ngstatus_t lapic_tmr_init_current_hart() {
+    if (!lapic_ready || !lapic_enabled()) return NGS_NOT_INITIALIZED;
+
+    lapic_write(LAPIC_REG_TMR_DIV, LAPIC_TMR_DIV_16);
+    lapic_write(LAPIC_REG_LVT_TMR, LAPIC_TMR_VECTOR);
+    return NGS_OK;
+}
+
+static void lapic_tmr_arm(uint64_t delta_ns) {
+    uint64_t ticks = time_scale(delta_ns, lapic_tmr_mult);
+
+    if (!ticks) ticks = 1;
+    else if (ticks > LAPIC_TMR_MAX_COUNT) ticks = LAPIC_TMR_MAX_COUNT;
+
+    lapic_write(LAPIC_REG_TMR_INIT, ticks);
+}
+
+ngstatus_t lapic_tmr_init() {
+    if (!lapic_ready || !lapic_enabled()) return NGS_NOT_INITIALIZED;
+
+    lapic_write(LAPIC_REG_TMR_DIV, LAPIC_TMR_DIV_16);
+    lapic_write(LAPIC_REG_LVT_TMR, LAPIC_LVT_MASK | LAPIC_TMR_VECTOR);
+
+    // time_delay overshoots, so the window that was actually measured is used.
+    uint64_t start = time_since_boot();
+    lapic_write(LAPIC_REG_TMR_INIT, LAPIC_TMR_MAX_COUNT);
+
+    auto status = time_delay(LAPIC_TMR_CALIBRATION_NS);
+    if (status != NGS_OK) return status;
+
+    uint64_t ticks = LAPIC_TMR_MAX_COUNT - lapic_read(LAPIC_REG_TMR_CUR);
+    uint64_t elapsed = time_since_boot() - start;
+    lapic_tmr_frequency = ticks * TIME_NS_PER_SEC / elapsed;
+
+    lapic_tmr_mult = time_mult(TIME_NS_PER_SEC, lapic_tmr_frequency);
+    if (!lapic_tmr_mult) return NGS_UNSUPPORTED;
+
+    klinfo("Timer runs at %llu Hz", lapic_tmr_frequency);
+
+    status = trap_register(LAPIC_TMR_VECTOR, lapic_tmr_fired);
+    if (status != NGS_OK) return status;
+
+    lapic_tmr.init_current_hart = lapic_tmr_init_current_hart;
+    lapic_tmr.arm = lapic_tmr_arm;
+    return time_register_event_timer(&lapic_tmr);
 }
