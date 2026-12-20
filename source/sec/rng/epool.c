@@ -2,6 +2,7 @@
 #include <ng/mm/baseops.h>
 #include <ng/sec/rng_epool.h>
 #include <ng/sync/spinlock.h>
+#include <ng/time.h>
 #include "blake3/blake3.h"
 
 #define EPOOL_ADD_MAX      256
@@ -38,19 +39,18 @@ ngstatus_t epool_init(epool_t *p) {
     return NGS_OK;
 }
 
-static ngstatus_t epool_mix(epool_t *p, uint8_t src_id, const void *buf,
+static ngstatus_t epool_mix(epool_t *p, uint64_t src_id, const void *buf,
                             size_t n, bool trusted) {
     if (epool_bad(p) || !buf || n == 0 || n > EPOOL_ADD_MAX) return NGS_INVALID_PARAMETER;
     if (trusted && n < EPOOL_TRUSTED_MIN) return NGS_INVALID_PARAMETER;
 
-    // TODO: NG doesn't have time abstractions
-    //uint64_t t = read_cycles();
+    uint64_t t = time_ticks();
 
     irq_state_t s;
     spinlock_acquire_irqsave(&p->lock, &s);
 
-    blake3_hasher_update(&p->h, &src_id, 1);
-    //blake3_hasher_update(&p->h, &t, sizeof t);
+    blake3_hasher_update(&p->h, &src_id, sizeof src_id);
+    blake3_hasher_update(&p->h, &t, sizeof t);
     blake3_hasher_update(&p->h, buf, n);
     if (trusted) p->ready = true;
 
@@ -58,11 +58,11 @@ static ngstatus_t epool_mix(epool_t *p, uint8_t src_id, const void *buf,
     return NGS_OK;
 }
 
-ngstatus_t epool_add(epool_t *p, uint8_t src_id, const void *buf, size_t n) {
+ngstatus_t epool_add(epool_t *p, uint64_t src_id, const void *buf, size_t n) {
     return epool_mix(p, src_id, buf, n, false);
 }
 
-ngstatus_t epool_add_trusted(epool_t *p, uint8_t src_id, const void *buf, size_t n) {
+ngstatus_t epool_add_trusted(epool_t *p, uint64_t src_id, const void *buf, size_t n) {
     return epool_mix(p, src_id, buf, n, true);
 }
 

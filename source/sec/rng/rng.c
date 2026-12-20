@@ -1,11 +1,13 @@
 #include <limine.h>
 #include <ng/abort.h>
+#include <ng/arch.h>
 #include <ng/log.h>
 #include <ng/mm/baseops.h>
 #include <ng/sec/algo_chacha20.h>
 #include <ng/sec/rng.h>
 #include <ng/sec/rng_epool.h>
 #include <ng/sync/spinlock.h>
+#include <ng/time.h>
 
 #define KLOG_COMPONENT "k/sec/rng"
 
@@ -14,6 +16,15 @@
 // 32 bytes of block 0 become the next key and are never output.
 #define RNG_CHUNK_SIZE   4096
 #define RNG_RESEED_BYTES (1024 * 1024)
+
+#define RNG_SOURCE_BOOT     EPOOL_SOURCE_ID("LDRETRPY")
+#define RNG_SOURCE_HARDWARE EPOOL_SOURCE_ID("HWETRPY")
+#define RNG_SOURCE_JITTER   EPOOL_SOURCE_ID("JITTER0")
+
+#define RNG_JITTER_SAMPLES     256
+#define RNG_JITTER_BATCH       32
+#define RNG_JITTER_BUFFER_SIZE 4096
+#define RNG_JITTER_TOUCHES     64
 
 static const char RNG_EPOOL_CONTEXT[] = "newgoat rng chacha20 key";
 
@@ -28,6 +39,7 @@ struct rng_state {
 };
 
 static struct rng_state g_rng = { .lock = SPINLOCK_INIT };
+static volatile uint8_t rng_jitter_buffer[RNG_JITTER_BUFFER_SIZE];
 
 [[gnu::used, gnu::section(".limine_requests")]]
 static volatile struct limine_entropy_request bootentropy = {
@@ -36,46 +48,80 @@ static volatile struct limine_entropy_request bootentropy = {
 };
 
 #define RNG_HWENTROPY_SIZE 64
-static void rng_feed_hwentropy() {
+static bool rng_feed_hwentropy() {
     uint8_t e[RNG_HWENTROPY_SIZE];
     _Defer { memzero_explicit(e, sizeof(e)); }
 
     if (arch_random(e, RNG_HWENTROPY_SIZE) != NGS_OK) {
         klwarn("Could not feed hardware entropy to the RNG epool: arch_random fail");
-        return;
+        return false;
     }
 
     if (epool_add_trusted(epool_global(), 
-        0x86, // TODO: 32-bit src_id could be better IMO
+        RNG_SOURCE_HARDWARE,
         e, RNG_HWENTROPY_SIZE) != NGS_OK) {
 
         klwarn("Could not feed hardware entropy to the RNG epool: epool_add_trusted fail");
-        return;
+        return false;
     }
+
+    return true;
 }
 
-static void rng_feed_boomentropy() {
+static bool rng_feed_boomentropy() {
     if (!bootentropy.response || !bootentropy.response->values) {
         klwarn("Could not feed boot entropy to the RNG epool: Limine didn't give entropy.");
-        return;
+        return false;
     }
 
     if (bootentropy.response->value_count != bootentropy.value_count) {
         klwarn("Could not feed boot entropy to the RNG epool: Limine didn't give the requested entropy value count.");
-        return;
+        return false;
     }
 
     if (epool_add_trusted(epool_global(), 
-        0x00,
+        RNG_SOURCE_BOOT,
         bootentropy.response->values, sizeof(uint64_t) * bootentropy.response->value_count) != NGS_OK) {
 
         klwarn("Could not feed boot entropy to the RNG epool: epool_add_trusted fail");
-        return;
+        return false;
     }
 
     memzero_explicit(bootentropy.response->values, sizeof(uint64_t) * bootentropy.response->value_count);
     bootentropy.response->value_count = 0;
     bootentropy.value_count = 0;
+    return true;
+}
+
+// Untrusted: without health tests, a stuck or coarse clock source would go unnoticed.
+static void rng_feed_jitter() {
+    uint64_t deltas[RNG_JITTER_BATCH];
+    _Defer { memzero_explicit(deltas, sizeof(deltas)); }
+
+    if (!time_ticks()) {
+        klwarn("Could not feed timing jitter to the RNG epool: no clock source");
+        return;
+    }
+
+    size_t index = 0;
+    for (size_t sample = 0; sample < RNG_JITTER_SAMPLES; sample++) {
+        auto start = time_ticks();
+
+        // Port I/O timing varies with the chipset and, in a VM, with the host.
+        arch_io_wait();
+        for (size_t touch = 0; touch < RNG_JITTER_TOUCHES; touch++) {
+            index = (index + 67 + (start & 63)) % RNG_JITTER_BUFFER_SIZE;
+            rng_jitter_buffer[index] += (uint8_t) start;
+        }
+
+        deltas[sample % RNG_JITTER_BATCH] = time_ticks() - start;
+        if (sample % RNG_JITTER_BATCH != RNG_JITTER_BATCH - 1) continue;
+
+        if (epool_add(epool_global(), RNG_SOURCE_JITTER, deltas, sizeof(deltas)) != NGS_OK) {
+            klwarn("Could not feed timing jitter to the RNG epool: epool_add fail");
+            return;
+        }
+    }
 }
 
 static ngstatus_t rng_reseed_locked() {
@@ -165,6 +211,10 @@ void rng_init() {
 
     epool_init(epool_global());
 
-    rng_feed_boomentropy();
-    rng_feed_hwentropy();
+    bool boot_seeded = rng_feed_boomentropy();
+    bool hw_seeded = rng_feed_hwentropy();
+    rng_feed_jitter();
+
+    if (!boot_seeded && !hw_seeded) klcrit("The RNG has no trusted seed: random numbers are unavailable.");
+    else if (!hw_seeded) klcrit("Limine's boot entropy is the only trusted RNG seed: random numbers are only as unpredictable as the bootloader made them.");
 }
