@@ -120,3 +120,44 @@ ngstatus_t mmu_map_region(pagemap_t *pm, uintptr_t virtbase, uintptr_t physbase,
     return NGS_OK;
 }
 
+static size_t mmu_page_bytes(mmu_size_t size) {
+    return size == size_1g ? PAGE_SIZE_1G : size == size_2m ? PAGE_SIZE_2M : PAGE_SIZE_4K;
+}
+
+ngstatus_t mmu_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size) {
+    auto status = mmu_arch_unmap_single(pm, virt, size);
+    if (status == NGS_OK) mmu_arch_invalidate_remote(virt, mmu_page_bytes(size));
+    return status;
+}
+
+ngstatus_t mmu_unmap_region(pagemap_t *pm, uintptr_t virtbase, size_t size) {
+    if (!pm || virtbase % PAGE_SIZE_4K || size % PAGE_SIZE_4K) return NGS_INVALID_PARAMETER;
+    if (virtbase > UINTPTR_MAX - size) return NGS_INVALID_PARAMETER;
+
+    static const mmu_size_t sizes[] = { size_1g, size_2m, size_4k };
+    static const size_t     bytes[] = { PAGE_SIZE_1G, PAGE_SIZE_2M, PAGE_SIZE_4K };
+
+    auto virt = virtbase;
+    auto end  = virtbase + size;
+
+    // A single invalidation covers the whole region, including what was unmapped before a failure.
+    _Defer mmu_arch_invalidate_remote(virtbase, virt - virtbase);
+
+    while (virt < end) {
+        auto status = NGS_NOT_FOUND;
+        auto step   = PAGE_SIZE_4K;
+
+        // The page sizes used when mapping aren't known.
+        for (size_t i = 0; i < _Countof(sizes) && status == NGS_NOT_FOUND; i++) {
+            if (end - virt < bytes[i] || virt % bytes[i]) continue;
+
+            status = mmu_arch_unmap_single(pm, virt, sizes[i]);
+            if (status != NGS_NOT_FOUND) step = bytes[i];
+        }
+
+        if (status != NGS_OK && status != NGS_NOT_FOUND) return status;
+        virt += step;
+    }
+
+    return NGS_OK;
+}

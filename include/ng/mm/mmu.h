@@ -48,9 +48,11 @@ ngstatus_t mmu_pm_activate(pagemap_t *pm);
 ngstatus_t mmu_pm_postinit(pagemap_t *pm);
 ngstatus_t mmu_pm_arch_activate(pagemap_t *pm);
 
-/* @brief Map a single page
- *
- * @param pm The pagemap to use
- */
 ngstatus_t mmu_map_single(pagemap_t *pm, uintptr_t virt, uintptr_t phys, mmap_prot_t prot, mmap_cache_t cache, mmu_size_t size);
 ngstatus_t mmu_map_region(pagemap_t *pm, uintptr_t virtbase, uintptr_t physbase, mmap_prot_t prot, mmap_cache_t cache, size_t size);
+
+ngstatus_t mmu_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size);
+ngstatus_t mmu_unmap_region(pagemap_t *pm, uintptr_t virtbase, size_t size);
+ngstatus_t mmu_arch_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size);
+
+void mmu_arch_invalidate_remote(uintptr_t virt, size_t size);
