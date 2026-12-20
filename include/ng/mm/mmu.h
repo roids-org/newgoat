@@ -55,4 +55,7 @@ ngstatus_t mmu_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size);
 ngstatus_t mmu_unmap_region(pagemap_t *pm, uintptr_t virtbase, size_t size);
 ngstatus_t mmu_arch_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size);
 
+// Translates virt, and gives the permissions every paging level grants it.
+ngstatus_t mmu_lookup(pagemap_t *pm, uintptr_t virt, uintptr_t *out_phys, mmap_prot_t *out_prot);
+
 void mmu_arch_invalidate_remote(uintptr_t virt, size_t size);

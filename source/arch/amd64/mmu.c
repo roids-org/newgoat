@@ -96,6 +96,43 @@ ngstatus_t mmu_arch_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size)
     return NGS_OK;
 }
 
+ngstatus_t mmu_lookup(pagemap_t *pm, uintptr_t virt, uintptr_t *out_phys, mmap_prot_t *out_prot) {
+    if (!pm || !pm->ptr || !out_phys || !out_prot) return NGS_INVALID_PARAMETER;
+
+    scoped_spinlock_irqsr(&pm->spinlock);
+
+    static const uint64_t level_bytes[] = { 0, PAGE_SIZE_1G, PAGE_SIZE_2M, PAGE_SIZE_4K };
+    uint64_t indices[] = { PML4_ENTRY(virt), PML3_ENTRY(virt), PML2_ENTRY(virt), PML1_ENTRY(virt) };
+
+    uint64_t *table = pm->ptr;
+    uint64_t flags = PTE_WRITE | PTE_USER;
+    bool no_exec = false;
+
+    for (size_t level = 0; level < _Countof(indices); level++) {
+        auto entry = table[indices[level]];
+        if (!(entry & PTE_PRESENT)) return NGS_NOT_FOUND;
+
+        flags &= entry;
+        no_exec |= (entry & PTE_XD) != 0;
+
+        auto leaf = level == _Countof(indices) - 1 || (level && (entry & PTE_PS));
+        if (!leaf) {
+            table = mmu_table_of(entry);
+            continue;
+        }
+
+        auto page_bytes = level_bytes[level];
+        *out_phys = (PTE_GETADDR(entry) & ~(page_bytes - 1)) | (virt & (page_bytes - 1));
+        *out_prot = prot_read |
+            (flags & PTE_WRITE ? prot_write : 0) |
+            (flags & PTE_USER ? prot_user : 0) |
+            (no_exec ? 0 : prot_exec);
+        return NGS_OK;
+    }
+
+    return NGS_NOT_FOUND;
+}
+
 static ngstatus_t mmu_map_single_locked(pagemap_t *pm, uintptr_t virt, uintptr_t phys, mmap_prot_t prot, mmap_cache_t cache, mmu_size_t size, bool *replaced) {
     scoped_spinlock_irqsr(&pm->spinlock);
 
