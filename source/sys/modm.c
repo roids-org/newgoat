@@ -156,28 +156,28 @@ ngstatus_t modm_load(const void *image, size_t size) {
 
     auto module = (const ng_module_t *)((uintptr_t)virt - img.vmin + desc_addr);
 
-    // Pages can't be unmapped yet, so from here on the memory stays reserved
-    // even if loading fails.
-    keep_memory = true;
+    defer { if (!keep_memory) mmu_unmap_region(pm_kernel, (uintptr_t)virt, img.span); }
 
     modm_mapctx_t map = { .phys = (uintptr_t)phys, .virt = (uintptr_t)virt };
     if ((status = elf_image_foreach_segment(&img, modm_map_segment, &map)) != NGS_OK) {
-        klerrr("Failed to map module, leaking %lu bytes", (uint64_t)img.span);
+        klerrr("Failed to map module");
         return status;
     }
 
     auto name = module->name ? module->name : "(unnamed)";
 
     if (!module->init) {
-        klerrr("Module %s has no init function, leaking %lu bytes", name, (uint64_t)img.span);
+        klerrr("Module %s has no init function", name);
         return NGS_EXEC_INVALID_FMT;
     }
 
     if ((status = module->init()) != NGS_OK) {
-        klerrr("Failed to initialize module %s: %s, leaking %lu bytes",
-               name, ngstatus_string(status), (uint64_t)img.span);
+        klerrr("Failed to initialize module %s: %s", name, ngstatus_string(status));
+        if (module->dispose) module->dispose();
         return status;
     }
+
+    keep_memory = true;
 
     modm_dynmodule_t *record = hhdmptr(record_phys);
     record->module = module;
