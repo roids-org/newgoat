@@ -224,6 +224,8 @@ static void gfxterm_put_codepoint(gfxterm_t *term, uint32_t cp) {
 void gfxterm_reset(gfxterm_t *term) {
     term->current_fg = term->default_fg;
     term->current_bg = term->default_bg;
+    term->current_fg_is_default = true;
+    term->current_fg_is_ansi_normal = false;
     term->bold = false;
     term->reverse_video = false;
 }
@@ -326,6 +328,8 @@ bool gfxterm_init(
     term->default_bg = default_bg;
     term->current_fg = default_fg;
     term->current_bg = default_bg;
+    term->current_fg_is_default = true;
+    term->current_fg_is_ansi_normal = false;
     term->bold = false;
     term->reverse_video = false;
     term->cursor_x = 0;

@@ -5,11 +5,11 @@
 #include <stdbool.h>
 
 const char *loglevel_str[LL_MAX] = {
-    "\e[31m crit\e[0m",
-    "\e[1;31merror\e[0m",
-    "\e[33m warn\e[0m",
-    "\e[34m info\e[0m",
-    "\e[35mvbose\e[0m"
+    "\x1b[31mC\x1b[39m",
+    "\x1b[31mE\x1b[39m",
+    "\x1b[33mW\x1b[39m",
+    "\x1b[34mI\x1b[39m",
+    "\x1b[35mV\x1b[39m"
 };
 
 bool klog_newline = true;
@@ -18,11 +18,13 @@ static spinlock_t klog_spinlock = SPINLOCK_INIT;
 void vklog(loglevel_t level, const char *component, const char *msg, va_list v) {
     scoped_spinlock_irqsr(&klog_spinlock);
 
-    printf("[   0.000000; %s] %s: ",
-        loglevel_str[level],
-        component);
+    printf("\x1b[1m%s: [%s] ",
+        component,
+        loglevel_str[level]);
 
     vprintf(msg, v);
+
+    printf("\x1b[0m");
 
     if (klog_newline) printf("\n");
 }

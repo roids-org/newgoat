@@ -44,9 +44,12 @@ typedef struct {
     uint32_t default_bg;
     uint32_t current_fg;
     uint32_t current_bg;
+    uint8_t current_fg_ansi_index;
     uint32_t ansi_colors[8];
     uint32_t ansi_bright_colors[8];
 
+    bool current_fg_is_default;
+    bool current_fg_is_ansi_normal;
     bool bold;
     bool reverse_video;
 
