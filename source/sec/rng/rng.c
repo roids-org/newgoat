@@ -72,6 +72,10 @@ static void rng_feed_boomentropy() {
         klwarn("Could not feed boot entropy to the RNG epool: epool_add_trusted fail");
         return;
     }
+
+    memzero_explicit(bootentropy.response->values, sizeof(uint64_t) * bootentropy.response->value_count);
+    bootentropy.response->value_count = 0;
+    bootentropy.value_count = 0;
 }
 
 // Must be called with g_rng.lock held. While unseeded the key is all zeroes,
