@@ -21,6 +21,10 @@ A collection of specs. Mainly used for AI agents, but you can use it to have res
 
 - RISC-V Advanced Interrupt Architecture (AIA) Specification: [https://docs.riscv.org/reference/aia/](https://docs.riscv.org/reference/aia/)
 
+## Timers
+
+- IA-PC HPET (High Precision Event Timers) Specification 1.0a: [https://www.intel.com/content/dam/www/public/us/en/documents/technical-specifications/software-developers-hpet-spec-1-0a.pdf](https://www.intel.com/content/dam/www/public/us/en/documents/technical-specifications/software-developers-hpet-spec-1-0a.pdf)
+
 ## Platform Architecture
 
 - RISC-V IOMMU Architecture Specification: [https://docs.riscv.org/reference/iommu/](https://docs.riscv.org/reference/iommu/)
