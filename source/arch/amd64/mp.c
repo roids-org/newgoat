@@ -25,6 +25,7 @@ static bool mp_started;
 atomic_uint_fast64_t counter = 0;
 
 [[noreturn]] static void mp_ap_entry(struct limine_mp_info *info) {
+    (void)info;
     trap_disable();
 
     mp_hart_t *hart = mp_register_current();
