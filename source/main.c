@@ -38,12 +38,23 @@ static volatile uint64_t limine_requests_start_marker[] = LIMINE_REQUESTS_START_
 [[gnu::used, gnu::section(".limine_requests_end")]]
 static volatile uint64_t limine_requests_end_marker[] = LIMINE_REQUESTS_END_MARKER;
 
+void th_entry(void *) {
+    klinfo("Heyy!!");
+    while (true) {
+        auto rng = 0x0lu;
+        rng_getu64(&rng);
+
+        klinfo("%lx", rng);
+        thread_sleep(1'000'000'000);
+    }
+}
+
 void kmain() {
     if (LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision) == false) while (1);
 
     vt_init();
     
-    klinfo("Newgoat 0.0-milestone3. Copyright (C) Roids contributors :)");
+    klinfo("Newgoat 0.0-milestone4. Copyright (C) Roids contributors :)");
 
     KINIT("KEM", kem_init());
     KINIT("memory management", mm_init());
@@ -68,6 +79,14 @@ void kmain() {
     if (init_status != NGS_OK) klwarn("Couldn't start the first process: %s", ngstatus_string(init_status));
 
     klinfo("We have nothing to do.");
+
+    thread_t *out;
+    thread_create(
+        "random thread", 
+        th_entry,
+        nullptr,
+        &out
+    );
 
     trap_enable();
     thread_exit();
