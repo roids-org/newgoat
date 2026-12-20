@@ -1,6 +1,7 @@
 #include <limine.h>
 #include <ng/abort.h>
 #include <ng/arch.h>
+#include <ng/date.h>
 #include <ng/dev/acpi.h>
 #include <ng/dev/vt/vt.h>
 #include <ng/kem.h>
@@ -47,6 +48,10 @@ void kmain() {
     KINIT("interrupt controller", arch_irq_init());
     KINIT("MP manager", mp_init());
     KINIT("time", time_init());
+
+    auto date_status = date_init();
+    if (date_status != NGS_OK) klwarn("Couldn't initialize the date: %s", ngstatus_string(date_status));
+
     KINIT("secondary HARTs", mp_bringup_harts());
 
     rng_init();
