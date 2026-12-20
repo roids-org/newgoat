@@ -25,6 +25,12 @@ SECTIONS {
         *(.note.gnu.build-id)
     } :rodata
 
+    .ng_exports ALIGN(8) : {
+        __ng_exports_start = .;
+        KEEP(*(.ng_exports))
+        __ng_exports_end = .;
+    } :rodata
+
     . = ALIGN(CONSTANT(MAXPAGESIZE));
 
     .data : {

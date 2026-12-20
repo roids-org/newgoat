@@ -48,6 +48,7 @@ void kmain(void) {
     KINIT("secondary HARTs", mp_bringup_harts());
 
     modm_init_allbuiltin();
+    modm_load_bootmodules();
 
     rng_init();
 
