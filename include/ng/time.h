@@ -50,6 +50,7 @@ ngstatus_t time_register_event_timer(const time_event_timer_t *timer);
 void       time_event_timer_fired();
 
 uint64_t   time_since_boot();
+uint64_t   time_ticks();
 ngstatus_t time_delay(uint64_t ns);
 
 ngstatus_t time_event_schedule(time_event_t *event, uint64_t deadline);

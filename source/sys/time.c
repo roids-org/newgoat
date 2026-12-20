@@ -109,6 +109,12 @@ uint64_t time_since_boot() {
     return time_scale(time_counter->read() - time_boot_ticks, time_counter_mult);
 }
 
+// Raw clock source ticks, which are finer than nanoseconds on fast counters.
+uint64_t time_ticks() {
+    if (!time_counter_mult) return 0;
+    return time_counter->read();
+}
+
 ngstatus_t time_delay(uint64_t ns) {
     if (!time_counter_mult) return NGS_NOT_READY;
 
