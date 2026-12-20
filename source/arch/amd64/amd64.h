@@ -282,6 +282,7 @@ void gdttss_init(gdttss_t *ctx);
 void pic_disable();
 
 ngstatus_t rtc_init();
+ngstatus_t tsc_init();
 
 ngstatus_t lapic_init_current_cpu();
 uint32_t   lapic_id();
