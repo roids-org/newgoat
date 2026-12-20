@@ -61,8 +61,6 @@
 // support for the floating point type (%f)
 // default: activated
 
-// TODO: reenable it after we enable SSE/SSE2 in kernel.
-#define PRINTF_DISABLE_SUPPORT_FLOAT
 #ifndef PRINTF_DISABLE_SUPPORT_FLOAT
 #define PRINTF_SUPPORT_FLOAT
 #endif
@@ -70,8 +68,6 @@
 // support for exponential floating point notation (%e/%g)
 // default: activated
 
-// TODO: ALSO reenable it after we enable SSE/SSE2 in kernel.
-#define PRINTF_DISABLE_SUPPORT_EXPONENTIAL
 #ifndef PRINTF_DISABLE_SUPPORT_EXPONENTIAL
 #define PRINTF_SUPPORT_EXPONENTIAL
 #endif
