@@ -48,15 +48,10 @@ void kmain(void) {
     KINIT("MP manager", mp_init());
     KINIT("secondary HARTs", mp_bringup_harts());
 
-    modm_init_allbuiltin();
-    modm_load_bootmodules();
-
     rng_init();
 
-    auto out = 0lu;
-    if (rng_getu64(&out) == NGS_OK) {
-        klinfo("Random 64-bit integer: 0x%lx", out);
-    }
+    modm_init_allbuiltin();
+    modm_load_bootmodules();
 
     klinfo("We have nothing to do.");
 
