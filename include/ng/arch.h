@@ -12,6 +12,7 @@ void arch_init_for_current_hart();
 ngstatus_t arch_irq_init();
 
 void arch_halt();
+void arch_io_wait();
 void arch_backtrace(loglevel_t lvl, const char *cmp);
 
 ngstatus_t arch_random(void *buf, size_t n);

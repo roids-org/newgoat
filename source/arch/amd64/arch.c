@@ -157,3 +157,5 @@ ngstatus_t arch_random(void *buf, size_t n) {
 
     return NGS_OK;
 }
+
+void arch_io_wait() { io_wait(); }
