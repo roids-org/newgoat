@@ -2,7 +2,6 @@
 #include <ng/abort.h>
 #include <ng/log.h>
 #include <ng/mm/baseops.h>
-#include <ng/mm/pmm.h>
 #include <ng/sec/algo_chacha20.h>
 #include <ng/sec/rng.h>
 #include <ng/sec/rng_epool.h>
@@ -33,19 +32,13 @@ static struct rng_state g_rng = { .lock = SPINLOCK_INIT };
 [[gnu::used, gnu::section(".limine_requests")]]
 static volatile struct limine_entropy_request bootentropy = {
     .id = LIMINE_ENTROPY_REQUEST_ID,
-    .value_count = 8, // 8 * 8-byte 64-bit values = 64 bytes
+    .value_count = 8,
 };
 
 #define RNG_HWENTROPY_SIZE 64
 static void rng_feed_hwentropy() {
-    auto e = (void*)0;
-    if (pmm_alloc_bytes(RNG_HWENTROPY_SIZE, &e) != NGS_OK) {
-        klwarn("Could not feed hardware entropy to the RNG epool: could not allocate entropy buffer");
-        return;
-    }
-
-    defer { pmm_free_bytes(e, RNG_HWENTROPY_SIZE); }
-    e = hhdmptr(e);
+    uint8_t e[RNG_HWENTROPY_SIZE];
+    _Defer { memzero_explicit(e, sizeof(e)); }
 
     if (arch_random(e, RNG_HWENTROPY_SIZE) != NGS_OK) {
         klwarn("Could not feed hardware entropy to the RNG epool: arch_random fail");

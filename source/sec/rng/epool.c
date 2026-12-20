@@ -21,7 +21,7 @@ static inline bool epool_bad(const epool_t *p) {
     return (uintptr_t) p < (hhdm_offset + 0x1000);
 }
 
-epool_t *epool_global(void) { return &g_pool; }
+epool_t *epool_global() { return &g_pool; }
 
 bool epool_ready(const epool_t *p) {
     return !epool_bad(p) && p->ready;
@@ -40,10 +40,8 @@ ngstatus_t epool_init(epool_t *p) {
 
 static ngstatus_t epool_mix(epool_t *p, uint8_t src_id, const void *buf,
                             size_t n, bool trusted) {
-    if (epool_bad(p) || !buf || n == 0 || n > EPOOL_ADD_MAX)
-        return NGS_INVALID_PARAMETER;
-    if (trusted && n < EPOOL_TRUSTED_MIN)
-        return NGS_INVALID_PARAMETER;
+    if (epool_bad(p) || !buf || n == 0 || n > EPOOL_ADD_MAX) return NGS_INVALID_PARAMETER;
+    if (trusted && n < EPOOL_TRUSTED_MIN) return NGS_INVALID_PARAMETER;
 
     // TODO: NG doesn't have time abstractions
     //uint64_t t = read_cycles();
@@ -69,8 +67,7 @@ ngstatus_t epool_add_trusted(epool_t *p, uint8_t src_id, const void *buf, size_t
 }
 
 ngstatus_t epool_extract(epool_t *p, const char *ctx, void *out, size_t n) {
-    if (epool_bad(p) || !ctx || !out || n == 0 || n > EPOOL_EXTRACT_MAX)
-        return NGS_INVALID_PARAMETER;
+    if (epool_bad(p) || !ctx || !out || n == 0 || n > EPOOL_EXTRACT_MAX) return NGS_INVALID_PARAMETER;
 
     uint8_t buf[64];
 

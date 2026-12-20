@@ -53,8 +53,7 @@ static volatile uint32_t *lapic_xapic_mmio;
 static bool               lapic_ready;
 
 static ngstatus_t lapic_xapic_map_mmio(uintptr_t phys, volatile uint32_t **out_virt) {
-    if (!out_virt || !vaa_kernel_ctx || !pm_kernel)
-        return NGS_NOT_INITIALIZED;
+    if (!out_virt || !vaa_kernel_ctx || !pm_kernel) return NGS_NOT_INITIALIZED;
 
     uintptr_t phys_page = phys & ~(PAGE_SIZE_4K - 1);
     uintptr_t offset = phys & (PAGE_SIZE_4K - 1);
@@ -81,34 +80,29 @@ static ngstatus_t lapic_xapic_map_mmio(uintptr_t phys, volatile uint32_t **out_v
 }
 
 static inline uint64_t lapic_read(uint32_t reg) {
-    if (lapic_x2apic)
-        return rdmsr(0x800 + reg/16);
-    else
-        return *(volatile uint32_t *)((uintptr_t)lapic_xapic_mmio + reg);
+    if (lapic_x2apic) return rdmsr(0x800 + reg/16);
+    else return *(volatile uint32_t *)((uintptr_t)lapic_xapic_mmio + reg);
 }
 
 static inline void lapic_write(uint32_t reg, uint64_t val) {
-    if (lapic_x2apic)
-        wrmsr(0x800 + reg/16, val);
-    else
-        *(volatile uint32_t *)((uintptr_t)lapic_xapic_mmio + reg) = (uint32_t)val;
+    if (lapic_x2apic) wrmsr(0x800 + reg/16, val);
+    else *(volatile uint32_t *)((uintptr_t)lapic_xapic_mmio + reg) = (uint32_t)val;
 }
 
-static bool lapic_x2apic_supported(void) { return (cpuid(1, 0).ecx & (1 << 21)) != 0; }
+static bool lapic_x2apic_supported() { return (cpuid(1, 0).ecx & (1 << 21)) != 0; }
 static bool lapic_enabled() { return (rdmsr(MSR_IA32_APIC_BASE) & MSR_IA32_APIC_BASE_ENABLE) != 0; }
 
 ngstatus_t lapic_init_current_cpu() {
-    if (lapic_ready) goto msrs; // secondary HARTs will also call lapic_init.
-
-    if (lapic_x2apic_supported())
-        lapic_x2apic = true;
-    else {
-        lapic_xapic_pbase = rdmsr(MSR_IA32_APIC_BASE) & MSR_IA32_APIC_BASE_ADDR_MASK;
-        auto result = lapic_xapic_map_mmio(lapic_xapic_pbase, &lapic_xapic_mmio);
-        if (result != NGS_OK) return result;
+    // Secondary HARTs reuse the mode and mapping chosen by the BSP.
+    if (!lapic_ready) {
+        if (lapic_x2apic_supported()) lapic_x2apic = true;
+        else {
+            lapic_xapic_pbase = rdmsr(MSR_IA32_APIC_BASE) & MSR_IA32_APIC_BASE_ADDR_MASK;
+            auto result = lapic_xapic_map_mmio(lapic_xapic_pbase, &lapic_xapic_mmio);
+            if (result != NGS_OK) return result;
+        }
     }
 
-msrs:
     wrmsr(MSR_IA32_APIC_BASE, 
         rdmsr(MSR_IA32_APIC_BASE)
         | (lapic_x2apic ? MSR_IA32_APIC_BASE_X2APIC : 0)
@@ -147,8 +141,7 @@ uint32_t lapic_id() {
     }
 
     uint32_t max_extended_leaf = cpuid(0x80000000, 0).eax;
-    if (max_extended_leaf >= 0x8000001E)
-        return cpuid(0x8000001E, 0).eax;
+    if (max_extended_leaf >= 0x8000001E) return cpuid(0x8000001E, 0).eax;
 
     return cpuid(1, 0).ebx >> 24;
 }
@@ -159,11 +152,9 @@ void lapic_eoi() {
 }
 
 static ngstatus_t lapic_ipi_xapic(uint32_t dest_apic_id, uint8_t vector) {
-    while (lapic_read(LAPIC_REG_ICR_LOW) & LAPIC_ICR_DELIV_STAT)
-        __asm__ volatile("pause");
+    while (lapic_read(LAPIC_REG_ICR_LOW) & LAPIC_ICR_DELIV_STAT) __asm__ volatile("pause");
 
-    if (dest_apic_id != LAPIC_ALL_HARTS && dest_apic_id != LAPIC_ALL_HARTS_BUT_ME)
-        lapic_write(LAPIC_REG_ICR_HIGH, (dest_apic_id & 0xFFu) << 24);
+    if (dest_apic_id != LAPIC_ALL_HARTS && dest_apic_id != LAPIC_ALL_HARTS_BUT_ME) lapic_write(LAPIC_REG_ICR_HIGH, (dest_apic_id & 0xFFu) << 24);
 
     lapic_write(LAPIC_REG_ICR_LOW, vector |
         (dest_apic_id == LAPIC_ALL_HARTS 
@@ -173,8 +164,7 @@ static ngstatus_t lapic_ipi_xapic(uint32_t dest_apic_id, uint8_t vector) {
                : 0)) |
         LAPIC_ICR_DEST_PHYSICAL);
 
-    while (lapic_read(LAPIC_REG_ICR_LOW) & LAPIC_ICR_DELIV_STAT)
-        __asm__ volatile("pause");
+    while (lapic_read(LAPIC_REG_ICR_LOW) & LAPIC_ICR_DELIV_STAT) __asm__ volatile("pause");
 
     return NGS_OK;
 }

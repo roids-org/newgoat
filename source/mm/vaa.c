@@ -1,4 +1,4 @@
-#include "ng/sync/spinlock.h"
+#include <ng/sync/spinlock.h>
 #include <ng/align.h>
 #include <ng/mm/mmu.h>
 #include <ng/mm/pmm.h>
@@ -8,8 +8,7 @@ vaa_context_t *vaa_kernel_ctx;
 
 static vaa_region_t *vaa_region_create(uintptr_t base, size_t size, bool free) {
     void *paddr;
-    if (pmm_alloc_bytes(sizeof(vaa_region_t), &paddr) != NGS_OK)
-        return nullptr;
+    if (pmm_alloc_bytes(sizeof(vaa_region_t), &paddr) != NGS_OK) return nullptr;
 
     vaa_region_t *region = hhdmptr(paddr);
 
@@ -27,8 +26,7 @@ static void vaa_region_destroy(vaa_region_t *region) {
 }
 
 ngstatus_t vaa_init(vaa_context_t *ctx, uintptr_t base, uintptr_t end) {
-    if (!ctx || base >= end)
-        return NGS_INVALID_PARAMETER;
+    if (!ctx || base >= end) return NGS_INVALID_PARAMETER;
 
     spinlock_init(&ctx->spinlock);
 
@@ -40,8 +38,7 @@ ngstatus_t vaa_init(vaa_context_t *ctx, uintptr_t base, uintptr_t end) {
 }
 
 ngstatus_t vaa_alloc(vaa_context_t *ctx, size_t size, void **out_addr) {
-    if (!out_addr || !ctx || !size || size > SIZE_MAX - (PAGE_SIZE_4K - 1)) 
-        return NGS_INVALID_PARAMETER;
+    if (!out_addr || !ctx || !size || size > SIZE_MAX - (PAGE_SIZE_4K - 1)) return NGS_INVALID_PARAMETER;
 
     scoped_spinlock_irqsr(&ctx->spinlock);
 
@@ -49,8 +46,7 @@ ngstatus_t vaa_alloc(vaa_context_t *ctx, size_t size, void **out_addr) {
     size = align_up(size, PAGE_SIZE_4K);
 
     for (vaa_region_t *region = ctx->regions; region; region = region->next) {
-        if (!region->free || region->size < size)
-            continue;
+        if (!region->free || region->size < size) continue;
 
         if (region->size == size) {
             region->free = false;
@@ -62,16 +58,13 @@ ngstatus_t vaa_alloc(vaa_context_t *ctx, size_t size, void **out_addr) {
             region->base, size, false
         );
 
-        if (!allocated)
-            return NGS_OUT_OF_MEMORY;
+        if (!allocated) return NGS_OUT_OF_MEMORY;
 
         allocated->prev = region->prev;
         allocated->next = region;
 
-        if (region->prev)
-            region->prev->next = allocated;
-        else
-            ctx->regions = allocated;
+        if (region->prev) region->prev->next = allocated;
+        else ctx->regions = allocated;
 
         region->prev = allocated;
         region->base += size;
@@ -85,20 +78,17 @@ ngstatus_t vaa_alloc(vaa_context_t *ctx, size_t size, void **out_addr) {
 }
 
 ngstatus_t vaa_free(vaa_context_t *ctx, void *addr, size_t size) {
-    if (!ctx || !addr || !size || size > SIZE_MAX - (PAGE_SIZE_4K - 1))
-        return NGS_INVALID_PARAMETER;
+    if (!ctx || !addr || !size || size > SIZE_MAX - (PAGE_SIZE_4K - 1)) return NGS_INVALID_PARAMETER;
 
     scoped_spinlock_irqsr(&ctx->spinlock);
 
     uintptr_t base = (uintptr_t)addr;
     size = align_up(size, PAGE_SIZE_4K);
 
-    if (base < ctx->base || base >= ctx->end || size > ctx->end - base)
-        return NGS_INVALID_PARAMETER;
+    if (base < ctx->base || base >= ctx->end || size > ctx->end - base) return NGS_INVALID_PARAMETER;
 
     for (vaa_region_t *region = ctx->regions; region; region = region->next) {
-        if (region->base != base || region->size != size || region->free)
-            continue;
+        if (region->base != base || region->size != size || region->free) continue;
 
         region->free = true;
 
@@ -108,8 +98,7 @@ ngstatus_t vaa_free(vaa_context_t *ctx, void *addr, size_t size) {
             prev->size += region->size;
             prev->next = region->next;
 
-            if (region->next)
-                region->next->prev = prev;
+            if (region->next) region->next->prev = prev;
 
             vaa_region_destroy(region);
             region = prev;
@@ -121,8 +110,7 @@ ngstatus_t vaa_free(vaa_context_t *ctx, void *addr, size_t size) {
             region->size += next->size;
             region->next = next->next;
 
-            if (next->next)
-                next->next->prev = region;
+            if (next->next) next->next->prev = region;
 
             vaa_region_destroy(next);
         }
@@ -134,8 +122,7 @@ ngstatus_t vaa_free(vaa_context_t *ctx, void *addr, size_t size) {
 }
 
 ngstatus_t vaa_destroy(vaa_context_t *ctx) {
-    if (!ctx)
-        return NGS_INVALID_PARAMETER;
+    if (!ctx) return NGS_INVALID_PARAMETER;
 
     scoped_spinlock_irqsr(&ctx->spinlock);
 

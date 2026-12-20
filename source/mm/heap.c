@@ -49,18 +49,19 @@ static bool block_valid(heap_context_t *context, heap_block_t *block) {
     uintptr_t addr = (uintptr_t)block;
 
     if (addr < context->base ||
-        addr > context->end - HEAP_HEADER_SIZE)
+        addr > context->end - HEAP_HEADER_SIZE) {
         return false;
+    }
 
-    if (block->magic != HEAP_BLOCK_MAGIC)
-        return false;
+    if (block->magic != HEAP_BLOCK_MAGIC) return false;
 
     size_t size = block_size(block);
 
     if (size < HEAP_MIN_BLOCK ||
         (size & (HEAP_ALIGN - 1)) ||
-        size > context->end - addr)
+        size > context->end - addr) {
         return false;
+    }
 
     return *block_footer(block) == block->size_flags;
 }
@@ -69,11 +70,9 @@ static heap_block_t *block_next(heap_context_t *context,
                                 heap_block_t *block) {
     uintptr_t addr = (uintptr_t)block + block_size(block);
 
-    if (addr == context->end)
-        return nullptr;
+    if (addr == context->end) return nullptr;
 
-    if (addr > context->end)
-        return nullptr;
+    if (addr > context->end) return nullptr;
 
     heap_block_t *next = (heap_block_t *)addr;
 
@@ -84,33 +83,30 @@ static heap_block_t *block_previous(heap_context_t *context,
                                     heap_block_t *block) {
     uintptr_t addr = (uintptr_t)block;
 
-    if (addr == context->base)
-        return nullptr;
+    if (addr == context->base) return nullptr;
 
     uint64_t footer = *(uint64_t *)(addr - HEAP_FOOTER_SIZE);
     size_t size = footer & HEAP_SIZE_MASK;
 
     if (size < HEAP_MIN_BLOCK ||
         (size & (HEAP_ALIGN - 1)) ||
-        size > addr - context->base)
+        size > addr - context->base) {
         return nullptr;
+    }
 
     heap_block_t *previous = (heap_block_t *)(addr - size);
 
-    if (!block_valid(context, previous))
-        return nullptr;
+    if (!block_valid(context, previous)) return nullptr;
 
     return previous->size_flags == footer ? previous : nullptr;
 }
 
 static ngstatus_t heap_grow(heap_context_t *context) {
-    if (context->end > context->limit - PMM_PAGE_SIZE)
-        return NGS_OUT_OF_MEMORY;
+    if (context->end > context->limit - PMM_PAGE_SIZE) return NGS_OUT_OF_MEMORY;
 
     void *phys;
     ngstatus_t status = pmm_alloc_pages(1, &phys);
-    if (status != NGS_OK)
-        return status;
+    if (status != NGS_OK) return status;
 
     uintptr_t virt = context->end;
 
@@ -148,14 +144,14 @@ static ngstatus_t heap_grow(heap_context_t *context) {
 
 ngstatus_t heap_init(heap_context_t *context, pagemap_t *pm,
                      uintptr_t base, uintptr_t limit) {
-    if (!context || !pm)
-        return NGS_INVALID_PARAMETER;
+    if (!context || !pm) return NGS_INVALID_PARAMETER;
 
     if ((base & (PMM_PAGE_SIZE - 1)) ||
         (limit & (PMM_PAGE_SIZE - 1)) ||
         base >= limit ||
-        limit - base < PMM_PAGE_SIZE)
+        limit - base < PMM_PAGE_SIZE) {
         return NGS_INVALID_PARAMETER;
+    }
 
     memset(context, 0, sizeof(*context));
 
@@ -172,30 +168,25 @@ ngstatus_t heap_init(heap_context_t *context, pagemap_t *pm,
 ngstatus_t kmalloc(heap_context_t *context, size_t size, void **out_ptr) {
     if (!out_ptr) return NGS_INVALID_PARAMETER;
     *out_ptr = nullptr;
-    if (!context || context->magic != HEAP_MAGIC || !size)
-        return NGS_INVALID_PARAMETER;
+    if (!context || context->magic != HEAP_MAGIC || !size) return NGS_INVALID_PARAMETER;
 
-    if (size > SIZE_MAX - HEAP_OVERHEAD - HEAP_ALIGN)
-        return NGS_INVALID_PARAMETER;
+    if (size > SIZE_MAX - HEAP_OVERHEAD - HEAP_ALIGN) return NGS_INVALID_PARAMETER;
 
     scoped_spinlock_irqsr(&context->spinlock);
 
     size_t needed = align_up(size + HEAP_OVERHEAD, HEAP_ALIGN);
 
-    if (needed < HEAP_MIN_BLOCK)
-        needed = HEAP_MIN_BLOCK;
+    if (needed < HEAP_MIN_BLOCK) needed = HEAP_MIN_BLOCK;
 
     for (;;) {
         heap_block_t *best = nullptr;
         size_t best_size = SIZE_MAX;
 
-        // Find the smallest suitable free block.
         for (uintptr_t addr = context->base;
              addr < context->end;) {
             heap_block_t *block = (heap_block_t *)addr;
 
-            if (!block_valid(context, block))
-                return NGS_INVALID_PARAMETER;
+            if (!block_valid(context, block)) return NGS_INVALID_PARAMETER;
 
             size_t current_size = block_size(block);
 
@@ -228,21 +219,20 @@ ngstatus_t kmalloc(heap_context_t *context, size_t size, void **out_ptr) {
         }
 
         ngstatus_t grow_status = heap_grow(context);
-        if (grow_status != NGS_OK)
-            return grow_status;
+        if (grow_status != NGS_OK) return grow_status;
     }
 }
 
 ngstatus_t kfree(heap_context_t *context, void *ptr) {
-    if (!context || context->magic != HEAP_MAGIC || !ptr)
-        return NGS_INVALID_PARAMETER;
+    if (!context || context->magic != HEAP_MAGIC || !ptr) return NGS_INVALID_PARAMETER;
 
     uintptr_t addr = (uintptr_t)ptr;
 
     if ((addr & (HEAP_ALIGN - 1)) ||
         addr < context->base + HEAP_HEADER_SIZE ||
-        addr >= context->end)
+        addr >= context->end) {
         return NGS_INVALID_PARAMETER;
+    }
 
     scoped_spinlock_irqsr(&context->spinlock);
 
@@ -253,8 +243,7 @@ ngstatus_t kfree(heap_context_t *context, void *ptr) {
          current < context->end;) {
         heap_block_t *candidate = (heap_block_t *)current;
 
-        if (!block_valid(context, candidate))
-            return NGS_INVALID_PARAMETER;
+        if (!block_valid(context, candidate)) return NGS_INVALID_PARAMETER;
 
         if (current + HEAP_HEADER_SIZE == addr) {
             block = candidate;
@@ -264,12 +253,10 @@ ngstatus_t kfree(heap_context_t *context, void *ptr) {
         current += block_size(candidate);
     }
 
-    if (!block || block_free(block))
-        return NGS_NOT_ALLOCATED;
+    if (!block || block_free(block)) return NGS_NOT_ALLOCATED;
 
     block_write(block, block_size(block), true);
 
-    // Merge with the next block.
     heap_block_t *next = block_next(context, block);
 
     if (next && block_free(next)) {
@@ -280,7 +267,6 @@ ngstatus_t kfree(heap_context_t *context, void *ptr) {
         );
     }
 
-    // Merge with the previous block.
     heap_block_t *previous = block_previous(context, block);
 
     if (previous && block_free(previous)) {

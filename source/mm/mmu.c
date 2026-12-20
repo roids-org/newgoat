@@ -18,8 +18,7 @@ ngstatus_t mmu_pm_new(pagemap_t **out_pm) {
     ngstatus_t status;
 
     void *pm_phys;
-    if ((status = pmm_alloc_pages(1, &pm_phys)) != NGS_OK) 
-        return status;
+    if ((status = pmm_alloc_pages(1, &pm_phys)) != NGS_OK) return status;
 
     void *root_phys;
     if ((status = pmm_alloc_pages(1, &root_phys)) != NGS_OK) {
@@ -56,10 +55,9 @@ ngstatus_t mmu_pm_activate(pagemap_t *pm) {
     return NGS_OK;
 }
 
-ngstatus_t mmu_init(void) {
+ngstatus_t mmu_init() {
     ngstatus_t status;
-    if ((status = mmu_pm_new(&pm_kernel)) != NGS_OK)
-        return status;
+    if ((status = mmu_pm_new(&pm_kernel)) != NGS_OK) return status;
 
     size_t segment_count = kem_load_segment_count();
     if (!segment_count) return NGS_NOT_FOUND;
@@ -79,11 +77,9 @@ ngstatus_t mmu_init(void) {
         if (status != NGS_OK) return status;
     }
 
-    if ((status = pmm_map_hhdm(pm_kernel)) != NGS_OK) 
-        return status;
+    if ((status = pmm_map_hhdm(pm_kernel)) != NGS_OK) return status;
 
-    if ((status = mmu_pm_activate(pm_kernel)) != NGS_OK) 
-        return status;
+    if ((status = mmu_pm_activate(pm_kernel)) != NGS_OK) return status;
 
     klinfo("The MMU is now ready.");
     return NGS_OK;

@@ -9,7 +9,7 @@
 
 #define KLOG_COMPONENT "k/arch/trap"
 
-__attribute__((aligned(0x10))) idt_entry_t idt[256];
+alignas(0x10) idt_entry_t idt[256];
 static void (*trap_handlers[256])(arch_context_t *);
 extern uint64_t trap_stubs[256];
 
@@ -27,11 +27,10 @@ void trap_load_current_cpu() {
     trap_load_idt();
 }
 
-ngstatus_t trap_init(void) {
+ngstatus_t trap_init() {
     spinlock_init(&trap_spinlock);
 
-    for (int i = 0; i < 256; i++)
-        idt[i] = (idt_entry_t)IDT_KINT_ENTRY(trap_stubs[i]);
+    for (int i = 0; i < 256; i++) idt[i] = (idt_entry_t)IDT_KINT_ENTRY(trap_stubs[i]);
 
     trap_load_idt();
 
@@ -43,8 +42,9 @@ ngstatus_t trap_init(void) {
 ngstatus_t trap_register(uint8_t vector, void (*handler)(arch_context_t *)) {
     if (vector < 0x20 || vector == 48 ||
         vector == TRAP_VECTOR_SPURIOUS || handler == nullptr ||
-        !idt[vector].attributes || !idt[vector].kcode_selector)
+        !idt[vector].attributes || !idt[vector].kcode_selector) {
         return NGS_INVALID_PARAMETER;
+    }
 
     scoped_spinlock_irqsr(&trap_spinlock);
 
@@ -70,15 +70,19 @@ void trap(arch_context_t *regs) {
         return;
     }
 
-    if (regs->intno < 0x20) {
-        kabort_with_ctx(regs, "HART exception in kernel mode");
+    if (regs->intno < 0x20) kabort_with_ctx(regs, "HART exception in kernel mode");
+
+    // Without an EOI, the LAPIC would block every interrupt at this priority or lower.
+    if (regs->intno != TRAP_VECTOR_SPURIOUS) {
+        klwarn("Unhandled interrupt 0x%lx", regs->intno);
+        lapic_eoi();
     }
 }
 
-void trap_disable(void) { cli(); }
-void trap_enable(void)  { sti(); }
+void trap_disable() { cli(); }
+void trap_enable()  { sti(); }
 
-bool trap_is_enabled(void) {
+bool trap_is_enabled() {
     uint64_t rflags;
 
     __asm__ volatile (

@@ -1,4 +1,3 @@
-// Newgoat - amd64.h: Some useful AMD64 stuff.
 #pragma once
 
 #include <ng/status.h>
@@ -8,38 +7,38 @@
 
 // ===================== Port I/O ======================
 
-inline uint8_t inb(uint16_t addr){
+static inline uint8_t inb(uint16_t addr){
     uint8_t val = 0;
     __asm__ volatile("inb %1,%0" : "=a"(val) : "dN"(addr));
     return val;
 }
-inline void outb(uint16_t addr,
+static inline void outb(uint16_t addr,
                  uint8_t val){
     __asm__ volatile("outb %0,%1" :: "a"(val),"dN"(addr));
 }
 
-inline uint16_t inw(uint16_t addr){
-    uint8_t val = 0;
+static inline uint16_t inw(uint16_t addr){
+    uint16_t val = 0;
     __asm__ volatile("inw %1,%0" : "=a"(val) : "dN"(addr));
     return val;
 }
-inline void outw(uint16_t addr,
+static inline void outw(uint16_t addr,
                  uint16_t val){
     __asm__ volatile("outw %0,%1" :: "a"(val),"dN"(addr));
 }
 
-inline uint32_t inl(uint16_t addr){
+static inline uint32_t inl(uint16_t addr){
     uint32_t val = 0;
     __asm__ volatile("inl %1,%0" : "=a"(val) : "dN"(addr));
     return val;
 }
 
-inline void outl(uint16_t addr,
+static inline void outl(uint16_t addr,
                  uint32_t val){
-    __asm__ volatile("outw %0,%1" :: "a"(val),"dN"(addr));
+    __asm__ volatile("outl %0,%1" :: "a"(val),"dN"(addr));
 }
 
-inline void io_wait() { outb(0x80, 0); }
+static inline void io_wait() { outb(0x80, 0); }
 
 typedef struct {
     uint32_t eax;
@@ -89,12 +88,12 @@ static inline void wrmsr(uint32_t msr,
 
 
 // ==================== Descriptor Tables: Common ====================
-typedef struct {
+typedef struct [[gnu::packed]] {
     // for GDT: (entry_count * sizeof(uint64_t)) - 1
     // for IDT: (entry_count * sizeof(idt_entry_t)) - 1
     uint16_t size;
     void* address;
-} __attribute__((packed)) dtr_t;
+} dtr_t;
 
 // ================= Descriptor Tables: Segmentation =================
 typedef uint64_t gdt_desc_t;
@@ -112,7 +111,7 @@ typedef uint64_t gdt_desc_t;
 
 #define GDT_PREBAKED {0, GDT_CODE64, GDT_DATA64, GDT_DATA64U, GDT_CODE64U}
 
-typedef struct __attribute__((packed)) {
+typedef struct [[gnu::packed]] {
     uint32_t reserved0;
     uint64_t rsp0;
     uint64_t rsp1;
@@ -133,14 +132,14 @@ typedef struct __attribute__((packed)) {
 #define GDT_ENTRY_COUNT 7
 
 /// Descriptor tables and kernel interrupt stack.
-typedef struct __attribute__((aligned(16))) {
+typedef struct [[gnu::aligned(16)]] {
     gdt_desc_t gdt[GDT_ENTRY_COUNT];
     amd64_tss_t tss;
     uint8_t interrupt_stack[16 * 1024];
     dtr_t gdtr;
 } gdttss_t;
 
-inline void lgdt(dtr_t* gdtr) {
+static inline void lgdt(dtr_t* gdtr) {
     __asm__ volatile(
         "lgdt (%0)\n"
         "pushq $0x08\n"
@@ -160,14 +159,13 @@ inline void lgdt(dtr_t* gdtr) {
     );
 }
 
-/* @brief Load a TSS using a GDT selector */
-inline void ltr(uint16_t tss_selector) {
+static inline void ltr(uint16_t tss_selector) {
     __asm__ volatile("ltr %0":: "r"(tss_selector));
 }
 
 // ==================== Descriptor Tables: Interrupts ====================
 
-struct arch_context {
+struct [[gnu::packed]] arch_context {
     uint64_t r15;
     uint64_t r14;
     uint64_t r13;
@@ -191,9 +189,9 @@ struct arch_context {
     uint64_t rflags;
     uint64_t rsp;
     uint64_t ss;
-} __attribute__((packed));
+};
 
-typedef struct {
+typedef struct [[gnu::packed]] {
     uint16_t isr_low;
     uint16_t kcode_selector;
     uint8_t  ist;
@@ -201,7 +199,7 @@ typedef struct {
     uint16_t isr_mid;
     uint32_t isr_high;
     uint32_t reserved;
-} __attribute__((packed)) idt_entry_t;
+} idt_entry_t;
 
 // Pre-built kernel mode "interrupt" gate entry
 // For userland calls, use syscall/sysret (way faster)
@@ -215,21 +213,21 @@ typedef struct {
         .reserved = 0,                                   \
     }
 
-inline void lidt(void* idtr) {
+static inline void lidt(void* idtr) {
     __asm__ volatile("lidt (%0)":: "r"(idtr));
 }
 
 // ================ Memory Management Unit ================
 
-#define PTE_PRESENT   (1 << 0) // 1: present, 0: not present
-#define PTE_WRITE     (1 << 1) // 1: read+write, 0: read only
-#define PTE_USER      (1 << 2) // 1: user, 0: supervisor
+#define PTE_PRESENT   (1 << 0)
+#define PTE_WRITE     (1 << 1)
+#define PTE_USER      (1 << 2)
 #define PTE_PWT       (1 << 3)
 #define PTE_PCD       (1 << 4)
 #define PTE_PS        (1 << 7)
 #define PTE_PAT       (1 << 7)
 #define PTE_PAT_LARGE (1 << 12)
-#define PTE_XD        (1ull << 63) // 1: cannot execute code on the page, 0: can execute code on the page
+#define PTE_XD        (1ull << 63)
 
 #define PTE_ADDRMASK 0x000ffffffffff000ull
 #define PTE_GETADDR(VALUE)  ((VALUE) & PTE_ADDRMASK)
@@ -240,35 +238,28 @@ inline void lidt(void* idtr) {
 #define PML2_ENTRY(vaddr) (((vaddr) >> 21) & 0x1FF)
 #define PML1_ENTRY(vaddr) (((vaddr) >> 12) & 0x1FF)
 
-/* @brief Load a new pagemap into CR3 (physical addresses only) */
-inline void load_cr3(uint64_t cr3) {
+static inline void load_cr3(uint64_t cr3) {
     __asm__ volatile("mov %0, %%cr3":: "r"(cr3));
 }
 
-inline uint64_t read_cr3(void) {
+static inline uint64_t read_cr3() {
     uint64_t cr3;
     __asm__ volatile("mov %%cr3, %0": "=r"(cr3));
     return cr3;
 }
 
-/* @brief Invalidate a page */
-inline void invlpg(uint64_t addr) {
+static inline void invlpg(uint64_t addr) {
     __asm__ volatile("invlpg (%0)":: "r"(addr) : "memory");
 }
 
 // =================== CPU control ====================
 
-// @brief Enable interrupts
-inline void sti(void) { __asm__ volatile("sti"); }
-
-// @brief Disable interrupts
-inline void cli(void) { __asm__ volatile("cli"); }
-
-// @brief Wait for an interrupt.
-inline void hlt(void) { __asm__ volatile("hlt"); }
+static inline void sti() { __asm__ volatile("sti"); }
+static inline void cli() { __asm__ volatile("cli"); }
+static inline void hlt() { __asm__ volatile("hlt"); }
 
 // @brief Set IP to a specific address without pushing the return address on the stack.
-inline void jmp(void* addr) { __asm__ volatile("jmp *%0":: "r"(addr)); }
+static inline void jmp(void* addr) { __asm__ volatile("jmp *%0":: "r"(addr)); }
 
 // ================== Implementations ==================
 
@@ -282,10 +273,10 @@ typedef struct {
     uint64_t tlb_generation;
 } mp_hart_amd64_t;
 
-ngstatus_t tlb_init(void);
-void       tlb_init_current_hart(void);
+ngstatus_t tlb_init();
+void       tlb_init_current_hart();
 
-gdttss_t *gdttss_early(void);
+gdttss_t *gdttss_early();
 void gdttss_init(gdttss_t *ctx);
 
 void pic_disable();

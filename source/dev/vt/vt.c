@@ -1,3 +1,4 @@
+#include <ng/abort.h>
 #include <ng/dev/vt/vt.h>
 #include <ng/sync/spinlock.h>
 #include <stddefer.h>
@@ -16,8 +17,9 @@ ngstatus_t vt_register(vt_t *vt) {
 
     scoped_spinlock_irqsr(&vt_spinlock);
 
-    for (vt_t *entry = vt_list_root; entry; entry = entry->next)
+    for (vt_t *entry = vt_list_root; entry; entry = entry->next) {
         if (entry == vt) return NGS_INVALID_PARAMETER;
+    }
 
     vt->idx = vt_count++;
     vt->next = nullptr;
@@ -34,7 +36,7 @@ ngstatus_t vt_register(vt_t *vt) {
     return NGS_OK;
 }
 
-ngstatus_t vt_init(void) {
+ngstatus_t vt_init() {
     if (vt_manager_initialized) return NGS_OK;
 
     spinlock_init(&vt_spinlock);
@@ -75,22 +77,31 @@ ngstatus_t vt_activate(vt_t *vt) {
     return NGS_OK;
 }
 
-vt_t *vt_get_list_root(void) {
+vt_t *vt_get_list_root() {
     return vt_list_root;
 }
 
-ngstatus_t vt_putc(uint32_t c) {
-    scoped_spinlock_irqsr(&vt_spinlock);
-
+static ngstatus_t vt_putc_unlocked(uint32_t c) {
     if (!vt_active || !vt_active->putc) return NGS_NOT_INITIALIZED;
     return vt_active->putc(vt_active, c);
 }
 
-ngstatus_t vt_puts(char *s) {
-    if (!s) return NGS_INVALID_PARAMETER;
-
-    scoped_spinlock_irqsr(&vt_spinlock);
-
+static ngstatus_t vt_puts_unlocked(char *s) {
     if (!vt_active || !vt_active->puts) return NGS_NOT_INITIALIZED;
     return vt_active->puts(vt_active, s);
+}
+
+ngstatus_t vt_putc(uint32_t c) {
+    if (__atomic_load_n(&kabort_active, __ATOMIC_ACQUIRE)) return vt_putc_unlocked(c);
+
+    scoped_spinlock_irqsr(&vt_spinlock);
+    return vt_putc_unlocked(c);
+}
+
+ngstatus_t vt_puts(char *s) {
+    if (!s) return NGS_INVALID_PARAMETER;
+    if (__atomic_load_n(&kabort_active, __ATOMIC_ACQUIRE)) return vt_puts_unlocked(s);
+
+    scoped_spinlock_irqsr(&vt_spinlock);
+    return vt_puts_unlocked(s);
 }

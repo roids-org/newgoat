@@ -1,6 +1,6 @@
 #include "amd64.h"
-#include "ng/status.h"
-#include "ng/sync/spinlock.h"
+#include <ng/status.h>
+#include <ng/sync/spinlock.h>
 #include <ng/abort.h>
 #include <ng/mm/baseops.h>
 #include <ng/mm/mmu.h>
@@ -13,6 +13,7 @@ static ngstatus_t mmu_get_nextlvl(uint64_t *level, uint64_t entry, bool allocate
     ngstatus_t status;
 
     *out = nullptr;
+    if ((level[entry] & PTE_PRESENT) && (level[entry] & PTE_PS)) return NGS_ALREADY_EXISTS;
     if (level[entry] & PTE_PRESENT) {
         *out = hhdmptr((void *)(uintptr_t)(level[entry] & PTE_ADDRMASK));
         return NGS_OK;
@@ -21,8 +22,7 @@ static ngstatus_t mmu_get_nextlvl(uint64_t *level, uint64_t entry, bool allocate
     if (!allocate) return NGS_NOT_FOUND;
 
     void *physical;
-    if ((status = pmm_alloc_pages(1, &physical)) != NGS_OK) 
-        return status;
+    if ((status = pmm_alloc_pages(1, &physical)) != NGS_OK) return status;
 
     uint64_t *next = hhdmptr(physical);
     memset(next, 0, PMM_PAGE_SIZE);
@@ -58,11 +58,14 @@ static uint64_t *mmu_table_of(uint64_t entry) {
     return hhdmptr((void *)(uintptr_t)PTE_GETADDR(entry));
 }
 
+static uint64_t mmu_page_bytes(mmu_size_t size) {
+    return size == size_1g ? PAGE_SIZE_1G : size == size_2m ? PAGE_SIZE_2M : PAGE_SIZE_4K;
+}
+
 ngstatus_t mmu_arch_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size) {
     if (!pm || !pm->ptr) return NGS_INVALID_PARAMETER;
 
-    auto page_bytes = size == size_1g ? PAGE_SIZE_1G : size == size_2m ? PAGE_SIZE_2M : PAGE_SIZE_4K;
-    if (virt % page_bytes) return NGS_INVALID_PARAMETER;
+    if (virt % mmu_page_bytes(size)) return NGS_INVALID_PARAMETER;
 
     scoped_spinlock_irqsr(&pm->spinlock);
 
@@ -93,53 +96,41 @@ ngstatus_t mmu_arch_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size)
     return NGS_OK;
 }
 
-ngstatus_t mmu_map_single(pagemap_t *pm, uintptr_t virt, uintptr_t phys, mmap_prot_t prot, mmap_cache_t cache, mmu_size_t size) {
-    if (!pm || !pm->ptr || !virt || !(prot & prot_read))
-        return NGS_INVALID_PARAMETER;
-
+static ngstatus_t mmu_map_single_locked(pagemap_t *pm, uintptr_t virt, uintptr_t phys, mmap_prot_t prot, mmap_cache_t cache, mmu_size_t size, bool *replaced) {
     scoped_spinlock_irqsr(&pm->spinlock);
 
     ngstatus_t status;
 
-    auto pte = (uint64_t*)nullptr;
-    auto pteflags = mmu_prot_to_pte_flags(prot) | mmu_cache_to_pte_flags(cache, size);
-    auto pl4_entry = PML4_ENTRY(virt);
-    auto pl3_entry = PML3_ENTRY(virt);
-    auto pl2_entry = PML2_ENTRY(virt);
-    auto pl1_entry = PML1_ENTRY(virt);
+    uint64_t *pte;
+    if ((status = mmu_get_nextlvl(pm->ptr, PML4_ENTRY(virt), true, &pte)) != NGS_OK) return status;
 
-    uint64_t *pl3;
-    if ((status = mmu_get_nextlvl(pm->ptr, pl4_entry, true, &pl3)) != NGS_OK) 
-        return status;
-
-    if (size == size_1g) {
-        pte = &pl3[pl3_entry];
-        goto end;
+    if (size != size_1g) {
+        if ((status = mmu_get_nextlvl(pte, PML3_ENTRY(virt), true, &pte)) != NGS_OK) return status;
+        if (size == size_4k && (status = mmu_get_nextlvl(pte, PML2_ENTRY(virt), true, &pte)) != NGS_OK) return status;
     }
 
-    uint64_t *pl2;
-    if ((status = mmu_get_nextlvl(pl3, pl3_entry, true, &pl2)) != NGS_OK) 
-        return status;
+    pte = &pte[size == size_1g ? PML3_ENTRY(virt) : size == size_2m ? PML2_ENTRY(virt) : PML1_ENTRY(virt)];
 
-    if (size == size_2m) {
-        pte = &pl2[pl2_entry];
-        goto end;
-    }
+    // Replacing a page table with a large page would drop every mapping under it.
+    if (size != size_4k && (*pte & PTE_PRESENT) && !(*pte & PTE_PS)) return NGS_ALREADY_EXISTS;
 
-    uint64_t *pl1;
-    if ((status = mmu_get_nextlvl(pl2, pl2_entry, true, &pl1)) != NGS_OK)
-        return status;
-
-    pte = &pl1[pl1_entry];
-    
-end:
-    *pte = 
-        phys 
-        | pteflags
-        | (size != size_4k ? PTE_PS : 0); // the CPU must recognize that this is a large page.
+    *replaced = *pte & PTE_PRESENT;
+    *pte = phys | mmu_prot_to_pte_flags(prot) | mmu_cache_to_pte_flags(cache, size) | (size != size_4k ? PTE_PS : 0);
 
     if (pm == pm_current) invlpg(virt);
     return NGS_OK;
+}
+
+ngstatus_t mmu_map_single(pagemap_t *pm, uintptr_t virt, uintptr_t phys, mmap_prot_t prot, mmap_cache_t cache, mmu_size_t size) {
+    if (!pm || !pm->ptr || !virt || !(prot & prot_read)) return NGS_INVALID_PARAMETER;
+
+    auto page_bytes = mmu_page_bytes(size);
+    if (virt % page_bytes || phys % page_bytes || phys & ~PTE_ADDRMASK) return NGS_INVALID_PARAMETER;
+
+    auto replaced = false;
+    auto status = mmu_map_single_locked(pm, virt, phys, prot, cache, size, &replaced);
+    if (status == NGS_OK && replaced) mmu_arch_invalidate_remote(virt, page_bytes);
+    return status;
 }
 
 ngstatus_t mmu_pm_arch_activate(pagemap_t *pm) {
@@ -154,12 +145,19 @@ ngstatus_t mmu_pm_arch_activate(pagemap_t *pm) {
 ngstatus_t mmu_pm_postinit(pagemap_t *pm) {
     if (!pm || !pm->ptr) return NGS_INVALID_PARAMETER;
 
-    if (pm_kernel == nullptr || pm_kernel->ptr == nullptr) 
-        return NGS_OK; // we shouldn't fuck the kernel pagemap creation.
+    // Every kernel-half table exists up front, so that pagemaps copying them never miss one.
+    if (pm_kernel == nullptr || pm_kernel->ptr == nullptr) {
+        for (int i = 256; i < 512; i++) {
+            uint64_t *table;
+            auto status = mmu_get_nextlvl(pm->ptr, i, true, &table);
+            if (status != NGS_OK) return status;
+        }
+
+        return NGS_OK;
+    }
 
     scoped_spinlock_irqsr(&pm_kernel->spinlock);
 
-    // copy the kernel PM's higher half into the new one.
     // kernel page table isolation can jump off a bridge
     // instead of killing the CPU.
     uint64_t *src = pm_kernel->ptr;

@@ -6,7 +6,7 @@
 
 typedef struct epool epool_t;
 
-epool_t *epool_global(void);
+epool_t *epool_global();
 bool     epool_ready(const epool_t *p);
 
 ngstatus_t epool_init(epool_t *p);

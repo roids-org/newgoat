@@ -41,8 +41,9 @@ ngstatus_t acpi_get_table(const char signature[4], const acpi_sdt_header_t **out
 
         auto tab = (acpi_sdt_header_t *)hhdmptr((void *)(uintptr_t)addr);
         if (memcmp(tab->signature, signature, 4) != 0 
-         || !acpi_checksum_valid(tab, tab->length))
+         || !acpi_checksum_valid(tab, tab->length)) {
             continue;
+        }
 
         *out_table = tab;
         return NGS_OK;
@@ -51,22 +52,21 @@ ngstatus_t acpi_get_table(const char signature[4], const acpi_sdt_header_t **out
     return NGS_NOT_FOUND;
 }
 
-ngstatus_t acpi_init(void) {
+ngstatus_t acpi_init() {
     if (acpi_ready) return NGS_OK;
 
     acpi_xsdt = nullptr;
     acpi_xsdt_nentry = 0;
 
-    if (!rsdp_request.response || !rsdp_request.response->address) 
-        return NGS_NOT_FOUND;
+    if (!rsdp_request.response || !rsdp_request.response->address) return NGS_NOT_FOUND;
 
     acpi_xsdp_t *rsdp = hhdmptr((void *)rsdp_request.response->address);
     if (memcmp(rsdp->signature, "RSD PTR ", sizeof(rsdp->signature)) != 0 ||
-        !acpi_checksum_valid(rsdp, 20))
+        !acpi_checksum_valid(rsdp, 20)) {
         return NGS_INVALID_PARAMETER;
+    }
 
-    if (!acpi_checksum_valid(rsdp, rsdp->length))
-        return NGS_INVALID_PARAMETER;
+    if (!acpi_checksum_valid(rsdp, rsdp->length)) return NGS_INVALID_PARAMETER;
 
     if (rsdp->revision < 2)  return NGS_EXPECTATION_FAILED;
     if (!rsdp->xsdt_address) return NGS_NOT_FOUND;
@@ -83,11 +83,14 @@ ngstatus_t acpi_init(void) {
         (acpi_xsdt->header.length - sizeof(*acpi_xsdt)) / sizeof(uint64_t);
 
     for (size_t i = 0; i < acpi_xsdt_nentry; i++) {
+        if (!acpi_xsdt->entries[i]) continue;
+
         auto tab = (acpi_sdt_header_t *)hhdmptr((void*)acpi_xsdt->entries[i]);
 
         if (!acpi_checksum_valid(tab, tab->length)) {
-            klverb("Table '????' (corrupt)");
+            klverb("Table (corrupt)");
             acpi_xsdt->entries[i] = 0;
+            continue;
         }
 
         klverb("Table '%.4s' (rev. %d) Manufacturer '%.6s'",

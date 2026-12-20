@@ -15,11 +15,11 @@ typedef struct mp_hart {
 } mp_hart_t;
 
 ngstatus_t mp_init();
-size_t     mp_hart_count(void);
+size_t     mp_hart_count();
 
 mp_hart_t *mp_register_current();
-mp_hart_t *mp_current(void);
-uint32_t   mp_current_hwid(void);
+mp_hart_t *mp_current();
+uint32_t   mp_current_hwid();
 
 ngstatus_t mp_bringup_harts();
 ngstatus_t mp_arch_finish_register(mp_hart_t *hart);

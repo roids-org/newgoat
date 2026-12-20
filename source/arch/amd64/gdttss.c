@@ -3,7 +3,7 @@
 
 static gdttss_t early_gdttss;
 
-gdttss_t *gdttss_early(void) {
+gdttss_t *gdttss_early() {
     return &early_gdttss;
 }
 

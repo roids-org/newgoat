@@ -3,6 +3,7 @@
 #include <ng/arch.h>
 #include <ng/arch/amd64/apic.h>
 #include <ng/log.h>
+#include <ng/mm/baseops.h>
 #include <ng/mm/mmu.h>
 #include <ng/mm/pmm.h>
 #include <ng/mp.h>
@@ -27,12 +28,12 @@ atomic_uint_fast64_t counter = 0;
     trap_disable();
 
     mp_hart_t *hart = mp_register_current();
-    if (!hart) klerrr("Couldn't register the current HART.");
-
-    if (!hart->prv_data) {
-        klerrr("HART %u has no private data.", hart->id);
-        for (;;);
+    if (!hart || !hart->prv_data) {
+        klerrr("Couldn't register the current HART.");
+        atomic_fetch_add(&counter, 1);
+        for (;;) hlt();
     }
+
     auto hart_amd64 = (mp_hart_amd64_t *)hart->prv_data;
 
     gdttss_init(&hart_amd64->gdttss);
@@ -57,6 +58,7 @@ ngstatus_t mp_arch_finish_register(mp_hart_t *hart) {
     auto result = pmm_alloc_bytes(sizeof(mp_hart_amd64_t), &hart->prv_data);
     if (result != NGS_OK) return result;
     hart->prv_data = hhdmptr(hart->prv_data);
+    memset(hart->prv_data, 0, sizeof(mp_hart_amd64_t));
 
     return NGS_OK;
 }
@@ -70,11 +72,9 @@ ngstatus_t mp_bringup_harts() {
     if (!mp_current() || !mp_hart_count()) return NGS_NOT_INITIALIZED;
 
     struct limine_mp_response *response = mp_request.response;
-    if (!response || !response->cpus || !response->cpu_count)
-        return NGS_EXPECTATION_FAILED;
+    if (!response || !response->cpus || !response->cpu_count) return NGS_EXPECTATION_FAILED;
 
-    if (mp_current_hwid() != response->bsp_lapic_id)
-        return NGS_EXPECTATION_FAILED;
+    if (mp_current_hwid() != response->bsp_lapic_id) return NGS_EXPECTATION_FAILED;
 
     auto status = tlb_init();
     if (status != NGS_OK) return status;
@@ -91,8 +91,7 @@ ngstatus_t mp_bringup_harts() {
             __ATOMIC_RELEASE
         );
 
-        while (atomic_load(&counter) == oldctr)
-            __asm__ volatile("pause");
+        while (atomic_load(&counter) == oldctr) __asm__ volatile("pause");
     }
 
     mp_started = true;

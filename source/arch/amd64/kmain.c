@@ -20,12 +20,12 @@ static volatile struct limine_x86_64_keep_iommu_request keep_iommu = {
     .revision = 0
 };
 
-[[noreturn]] void kmain_amd64(void) {
+[[noreturn]] void kmain_amd64() {
     if (!keep_iommu.response) {
-        struct {
+        struct [[gnu::packed]] {
             uint16_t limit;
             uint64_t base;
-        } __attribute__((packed)) null_idt = { 0, 0 };
+        } null_idt = { 0, 0 };
 
         __asm__ volatile ("lidt %0" :: "m"(null_idt));
         __asm__ volatile ("int $255");

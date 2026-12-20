@@ -97,12 +97,12 @@ void mmu_arch_invalidate_remote(uintptr_t virt, size_t size) {
     while (__atomic_load_n(&tlb_request.remaining, __ATOMIC_ACQUIRE)) __asm__ volatile("pause");
 }
 
-ngstatus_t tlb_init(void) {
+ngstatus_t tlb_init() {
     return trap_register(TLB_SHOOTDOWN_VECTOR, tlb_shootdown_handler);
 }
 
 // The hart joins under the lock so that it is counted by either all or none of a request.
-void tlb_init_current_hart(void) {
+void tlb_init_current_hart() {
     auto hart = tlb_current_hart();
     if (!hart || hart->tlb_ready) return;
 

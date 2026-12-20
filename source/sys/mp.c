@@ -48,8 +48,7 @@ mp_hart_t *mp_register_current() {
     if (mp_registered_count > UINT32_MAX) return nullptr;
 
     void *physical;
-    if (pmm_alloc_bytes(sizeof(*mp_harts), &physical) != NGS_OK)
-        return nullptr;
+    if (pmm_alloc_bytes(sizeof(*mp_harts), &physical) != NGS_OK) return nullptr;
 
     mp_hart_t *hart = hhdmptr(physical);
     *hart = (mp_hart_t) {

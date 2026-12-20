@@ -26,6 +26,9 @@ void foo() {
 }
 ```
 
+### Comments
+- Do not use comments for obvious / self-explainatory behavior
+
 ### Naming
 - Use `snake_case` for every identifier, except for constants & non-functional macro definitions where uppercase `SNAKE_CASE` should be used.
 - Type definitions must have the `_t` suffix.
@@ -71,6 +74,9 @@ C2Y & C23 provide these features that are often neglected by AI agents:
   #embed "myPng.png"
   }
   ```
+
+#### Newlines
+A newline must be present at the end of every C source & C header file.
 
 #### Functions
 When declaring a function without parameters, please don't use `void` in the parameter list.

@@ -19,14 +19,14 @@ typedef struct vt {
     ngstatus_t (*putc)(struct vt *self, uint32_t c);
     ngstatus_t (*puts)(struct vt *self, char *s);
 
-    struct vt *next; // Next VT.
+    struct vt *next;
 
     // The VT structure may be extended with additional data by VT drivers
 } vt_t;
 
-ngstatus_t vt_init(void);
+ngstatus_t vt_init();
 ngstatus_t vt_register(vt_t *vt);
 ngstatus_t vt_activate(vt_t *vt);
-vt_t *vt_get_list_root(void);
+vt_t *vt_get_list_root();
 ngstatus_t vt_putc(uint32_t c);
 ngstatus_t vt_puts(char *s);

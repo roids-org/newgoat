@@ -71,8 +71,7 @@ void gfxterm_ansi_handle_byte(gfxterm_t *term, uint8_t b) {
             return;
         }
         if (b >= 0x40 && b <= 0x7E) {
-            if (!term->csi_private && !term->csi_intermediate)
-                gfxterm_handle_csi(term, (char)b);
+            if (!term->csi_private && !term->csi_intermediate) gfxterm_handle_csi(term, (char)b);
             gfxterm_ansi_reset_parser(term);
             return;
         }

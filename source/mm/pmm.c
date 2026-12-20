@@ -63,7 +63,7 @@ ngstatus_t pmm_alloc_align(
     return NGS_OK;
 }
 
-ngstatus_t pmm_init(void) {
+ngstatus_t pmm_init() {
     if (pmm_ready) return NGS_OK;
     pmm_ready = false;
     spinlock_init(&pmm_spinlock);
@@ -82,15 +82,12 @@ ngstatus_t pmm_init(void) {
         const struct limine_memmap_entry *entry =
             memmap_request.response->entries[i];
 
-        if (!entry->length || entry->base > UINT64_MAX - entry->length)
-            continue;
+        if (!entry->length || entry->base > UINT64_MAX - entry->length) continue;
 
-        if (entry->base < physical_range_base)
-            physical_range_base = entry->base;
+        if (entry->base < physical_range_base) physical_range_base = entry->base;
 
         uint64_t end = entry->base + entry->length;
-        if (end > physical_range_end)
-            physical_range_end = end;
+        if (end > physical_range_end) physical_range_end = end;
     }
 
     if (physical_range_base == UINT64_MAX || !physical_range_end) {
@@ -162,8 +159,7 @@ ngstatus_t pmm_init(void) {
         uint64_t start_phys = align_up(entry->base, PMM_UNIT_SIZE);
         uint64_t end_phys = align_down(entry_end, PMM_UNIT_SIZE);
 
-        if (start_phys >= entry_end || end_phys <= start_phys)
-            continue;
+        if (start_phys >= entry_end || end_phys <= start_phys) continue;
 
         uint64_t start_unit = start_phys / PMM_UNIT_SIZE;
         uint64_t end_unit = end_phys / PMM_UNIT_SIZE;
@@ -203,8 +199,7 @@ ngstatus_t pmm_free(void *addr, uint64_t units) {
     if (start > pmm_bitmap.bit_count - units) return NGS_INVALID_PARAMETER;
 
     uint64_t end = start + units;
-    if (!bitmap_range_is(&pmm_bitmap, start, end, true))
-        return NGS_NOT_ALLOCATED;
+    if (!bitmap_range_is(&pmm_bitmap, start, end, true)) return NGS_NOT_ALLOCATED;
 
     bitmap_set_range(&pmm_bitmap, start, end, false);
 
@@ -220,26 +215,22 @@ ngstatus_t pmm_map_hhdm(pagemap_t *pm) {
     for (uint64_t i = 0; i < memmap_request.response->entry_count; i++) {
         const struct limine_memmap_entry *entry = memmap_request.response->entries[i];
         if (!entry->length || entry->type == LIMINE_MEMMAP_BAD_MEMORY) continue;
-        if (entry->base > UINT64_MAX - entry->length)
-            return NGS_INVALID_PARAMETER;
+        if (entry->base > UINT64_MAX - entry->length) return NGS_INVALID_PARAMETER;
 
         uint64_t start = align_down(entry->base, PMM_PAGE_SIZE);
         uint64_t end = entry->base + entry->length;
-        if (end > UINT64_MAX - (PMM_PAGE_SIZE - 1))
-            return NGS_INVALID_PARAMETER;
+        if (end > UINT64_MAX - (PMM_PAGE_SIZE - 1)) return NGS_INVALID_PARAMETER;
 
         end = align_up(end, PMM_PAGE_SIZE);
         if (end <= start) continue;
 
-        if (hhdm_offset > UINT64_MAX - start || end - start > SIZE_MAX)
-            return NGS_INVALID_PARAMETER;
+        if (hhdm_offset > UINT64_MAX - start || end - start > SIZE_MAX) return NGS_INVALID_PARAMETER;
 
         uintptr_t virt = hhdm_offset + start;
         ngstatus_t map_status = mmu_map_region(
             pm, virt, start, prot_read | prot_write, cache_default,
             end - start);
-        if (map_status != NGS_OK)
-            return map_status;
+        if (map_status != NGS_OK) return map_status;
     }
 
     return NGS_OK;
@@ -248,11 +239,9 @@ ngstatus_t pmm_map_hhdm(pagemap_t *pm) {
 ngstatus_t pmm_get_range(uint64_t *base, uint64_t *end) {
     if (!pmm_ready) return NGS_NOT_INITIALIZED;
 
-    if (base)
-        *base = physical_range_base;
+    if (base) *base = physical_range_base;
 
-    if (end)
-        *end = physical_range_end;
+    if (end) *end = physical_range_end;
 
     return NGS_OK;
 }

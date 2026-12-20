@@ -40,6 +40,11 @@ static ngstatus_t elf_reloc_symbol(void *ctx, uint64_t *out) {
         sc->symtab + sc->index * sizeof(Elf64_Sym), sizeof(Elf64_Sym));
     if (!sym) return NGS_EXEC_INVALID_FMT;
 
+    if (sym->st_shndx == SHN_ABS) {
+        *out = sym->st_value;
+        return NGS_OK;
+    }
+
     if (sym->st_shndx != SHN_UNDEF) {
         *out = sc->bias + sym->st_value;
         return NGS_OK;
@@ -49,8 +54,15 @@ static ngstatus_t elf_reloc_symbol(void *ctx, uint64_t *out) {
     auto name = sc->strtab + sym->st_name;
     if (!strisvalid(name, sc->strsz - sym->st_name)) return NGS_EXEC_INVALID_FMT;
 
-    if (!sc->resolve) return NGS_NOT_FOUND;
-    return sc->resolve(name, sc->resolve_ctx, out);
+    auto status = sc->resolve ? sc->resolve(name, sc->resolve_ctx, out) : NGS_NOT_FOUND;
+
+    // Unresolved weak symbols have a value of zero.
+    if (status == NGS_NOT_FOUND && ELF64_ST_BIND(sym->st_info) == STB_WEAK) {
+        *out = 0;
+        return NGS_OK;
+    }
+
+    return status;
 }
 
 static ngstatus_t elf_reloc_table(elf_reloc_symctx_t *sc,

@@ -36,11 +36,11 @@ static uint64_t bitmap_find_run_in_range(
             uint64_t raw = bitmap->words[word];
             uint64_t candidates = (value ? raw : ~raw) & (UINT64_MAX << bit);
 
-            if (candidates)
+            if (candidates) {
                 unit = word * BITMAP_WORD_BITS +
                     (uint64_t)__builtin_ctzll(candidates);
-            else
-                unit = (word + 1) * BITMAP_WORD_BITS;
+            }
+            else unit = (word + 1) * BITMAP_WORD_BITS;
 
             unit = bitmap_align_up(unit, alignment);
             if (unit == UINT64_MAX) return BITMAP_NO_BIT;
@@ -51,8 +51,9 @@ static uint64_t bitmap_find_run_in_range(
         uint64_t probe = unit;
 
         while (probe < end && probe - run_start < count &&
-               bitmap_get(bitmap, probe) == value)
+               bitmap_get(bitmap, probe) == value) {
             probe++;
+        }
 
         if (probe - run_start == count) return run_start;
 
@@ -93,8 +94,7 @@ void bitmap_set_all(bitmap_t *bitmap, bool value) {
 
     for (uint64_t i = 0; i < full_words; i++) bitmap->words[i] = fill;
 
-    if (tail)
-        bitmap->words[full_words] = value ? ((1ull << tail) - 1) : 0;
+    if (tail) bitmap->words[full_words] = value ? ((1ull << tail) - 1) : 0;
 }
 
 void bitmap_set_range(
@@ -163,8 +163,7 @@ uint64_t bitmap_find_run(
     if (start >= length) start = 0;
 
     uint64_t first = bitmap_align_up(start, alignment);
-    if (first == UINT64_MAX || first >= length)
-        first = bitmap_align_up(0, alignment);
+    if (first == UINT64_MAX || first >= length) first = bitmap_align_up(0, alignment);
 
     if (first == UINT64_MAX || first >= length) return BITMAP_NO_BIT;
 
@@ -176,7 +175,11 @@ uint64_t bitmap_find_run(
     uint64_t wrap_start = bitmap_align_up(0, alignment);
     if (wrap_start == UINT64_MAX || wrap_start >= first) return BITMAP_NO_BIT;
 
+    // Runs starting before first may extend past it.
+    uint64_t wrap_end = first + count - 1;
+    if (wrap_end > length) wrap_end = length;
+
     return bitmap_find_run_in_range(
-        bitmap, wrap_start, first, count, alignment, value
+        bitmap, wrap_start, wrap_end, count, alignment, value
     );
 }

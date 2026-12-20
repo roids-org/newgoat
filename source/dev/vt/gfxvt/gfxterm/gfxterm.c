@@ -89,8 +89,7 @@ static void gfxterm_draw_cursor(gfxterm_t *term, bool visible) {
     size_t px = term->cursor_x * term->font->width;
     size_t py = term->cursor_y * term->font->height;
 
-    for (size_t y = 0; y < term->font->height; y++)
-        gfxterm_put_pixel(term, px, py + y, fg_packed);
+    for (size_t y = 0; y < term->font->height; y++) gfxterm_put_pixel(term, px, py + y, fg_packed);
 }
 
 static void gfxterm_fill_cells(gfxterm_t *term, size_t start, size_t count, uint32_t glyph) {
@@ -104,8 +103,7 @@ static void gfxterm_fill_cells(gfxterm_t *term, size_t start, size_t count, uint
 static void gfxterm_redraw_range(gfxterm_t *term, size_t start_row, size_t end_row) {
     if (end_row > term->rows) end_row = term->rows;
     for (size_t y = start_row; y < end_row; y++) {
-        for (size_t x = 0; x < term->cols; x++)
-            gfxterm_draw_cell(term, x, y, &term->cells[y * term->cols + x]);
+        for (size_t x = 0; x < term->cols; x++) gfxterm_draw_cell(term, x, y, &term->cells[y * term->cols + x]);
     }
 }
 
@@ -155,8 +153,7 @@ void gfxterm_clear_line(gfxterm_t *term, int mode) {
     gfxterm_fill_cells(term, begin, count, space);
     for (size_t x = 0; x < term->cols; x++) {
         size_t idx = start + x;
-        if (idx >= begin && idx < begin + count)
-            gfxterm_draw_cell(term, x, row, &term->cells[idx]);
+        if (idx >= begin && idx < begin + count) gfxterm_draw_cell(term, x, row, &term->cells[idx]);
     }
 }
 
@@ -243,10 +240,8 @@ static void gfxterm_handle_utf8(gfxterm_t *term, uint8_t b) {
         term->state = GFXTERM_STATE_NORMAL;
         gfxterm_put_codepoint(term, 0xFFFD);
         gfxterm_ansi_handle_byte(term, b);
-        if (term->state == GFXTERM_STATE_NORMAL && b < 0x80)
-            return;
-        if (term->state != GFXTERM_STATE_NORMAL)
-            return;
+        if (term->state == GFXTERM_STATE_NORMAL && b < 0x80) return;
+        if (term->state != GFXTERM_STATE_NORMAL) return;
         return;
     }
 
@@ -255,8 +250,7 @@ static void gfxterm_handle_utf8(gfxterm_t *term, uint8_t b) {
     if (term->utf8_remaining == 0) {
         uint32_t cp = term->utf8_cp;
         term->state = GFXTERM_STATE_NORMAL;
-        if (cp < term->utf8_min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF))
-            cp = 0xFFFD;
+        if (cp < term->utf8_min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) cp = 0xFFFD;
         gfxterm_put_codepoint(term, cp);
     }
 }
@@ -278,8 +272,7 @@ static void gfxterm_handle_byte(gfxterm_t *term, uint8_t b) {
     }
 
     if (b < 0x80) {
-        if (b >= 0x20 || b == '\n' || b == '\r' || b == '\t' || b == '\b' || b == '\v' || b == '\f')
-            gfxterm_put_codepoint(term, b);
+        if (b >= 0x20 || b == '\n' || b == '\r' || b == '\t' || b == '\b' || b == '\v' || b == '\f') gfxterm_put_codepoint(term, b);
         return;
     }
 

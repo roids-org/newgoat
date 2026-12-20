@@ -113,8 +113,9 @@ ngstatus_t modm_load(const void *image, size_t size) {
     exec_ftype type;
     if ((status = elf_gettype((void *)image, 
         size, 
-        &type)) != NGS_OK) 
+        &type)) != NGS_OK) {
         return status;
+    }
     if (type != EXEC_KERNEL_MODULE) return NGS_EXEC_UNSUPPORTED_FMT;
 
     if ((status = modm_check_segments(&img)) != NGS_OK) return status;
@@ -124,22 +125,25 @@ ngstatus_t modm_load(const void *image, size_t size) {
 
     void *record_phys;
     if ((status = pmm_alloc_bytes(sizeof(modm_dynmodule_t), 
-        &record_phys)) != NGS_OK) 
+        &record_phys)) != NGS_OK) {
         return status;
-    defer { if (!keep_record) pmm_free_bytes(record_phys, sizeof(modm_dynmodule_t)); }
+    }
+    _Defer { if (!keep_record) pmm_free_bytes(record_phys, sizeof(modm_dynmodule_t)); }
 
     void *phys;
     if ((status = pmm_alloc_pages(img.span / PAGE_SIZE_4K, 
-        &phys)) != NGS_OK) 
+        &phys)) != NGS_OK) {
         return status;
-    defer { if (!keep_memory) pmm_free_pages(phys, img.span / PAGE_SIZE_4K); }
+    }
+    _Defer { if (!keep_memory) pmm_free_pages(phys, img.span / PAGE_SIZE_4K); }
 
     void *virt;
     if ((status = vaa_alloc(vaa_kernel_ctx, 
         img.span, 
-        &virt)) != NGS_OK) 
+        &virt)) != NGS_OK) {
         return status;
-    defer { if (!keep_memory) vaa_free(vaa_kernel_ctx, virt, img.span); }
+    }
+    _Defer { if (!keep_memory) vaa_free(vaa_kernel_ctx, virt, img.span); }
 
     // Everything is written through the HHDM, so the final mappings can be
     // created with their final permissions right away.
@@ -156,7 +160,7 @@ ngstatus_t modm_load(const void *image, size_t size) {
 
     auto module = (const ng_module_t *)((uintptr_t)virt - img.vmin + desc_addr);
 
-    defer { if (!keep_memory) mmu_unmap_region(pm_kernel, (uintptr_t)virt, img.span); }
+    _Defer { if (!keep_memory) mmu_unmap_region(pm_kernel, (uintptr_t)virt, img.span); }
 
     modm_mapctx_t map = { .phys = (uintptr_t)phys, .virt = (uintptr_t)virt };
     if ((status = elf_image_foreach_segment(&img, modm_map_segment, &map)) != NGS_OK) {

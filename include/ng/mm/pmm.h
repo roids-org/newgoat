@@ -18,7 +18,7 @@
 
 extern uint64_t hhdm_offset;
 
-ngstatus_t pmm_init(void);
+ngstatus_t pmm_init();
 ngstatus_t pmm_map_hhdm(pagemap_t *pm);
 
 /*
@@ -54,7 +54,7 @@ ngstatus_t pmm_get_range(uint64_t *base, uint64_t *end);
             pmm_status_ = NGS_INVALID_PARAMETER;                               \
         else if (!pmm_pages_ ||                                                \
                  pmm_pages_ > UINT64_MAX / PMM_UNITS_PER_PAGE) {               \
-            *pmm_out_addr_ = NULL;                                             \
+            *pmm_out_addr_ = nullptr;                                          \
             pmm_status_ = NGS_INVALID_PARAMETER;                               \
         } else                                                                 \
             pmm_status_ = pmm_alloc_align(                                     \
@@ -86,7 +86,7 @@ ngstatus_t pmm_get_range(uint64_t *base, uint64_t *end);
         pmm_status_;                                                           \
     })
 
-#define hhdm(addr) (addr < hhdm_offset  ? addr + hhdm_offset : addr)
-#define phys(addr) (addr >= hhdm_offset ? addr - hhdm_offset : addr)
-#define hhdmptr(ptr) ((uintptr_t)ptr < hhdm_offset  ? (void*)((uintptr_t)ptr + hhdm_offset) : ptr)
-#define physptr(ptr) ((uintptr_t)ptr >= hhdm_offset ? (void*)((uintptr_t)ptr - hhdm_offset) : ptr)
+#define hhdm(addr) ((addr) < hhdm_offset  ? (addr) + hhdm_offset : (addr))
+#define phys(addr) ((addr) >= hhdm_offset ? (addr) - hhdm_offset : (addr))
+#define hhdmptr(ptr) ((uintptr_t)(ptr) < hhdm_offset  ? (void*)((uintptr_t)(ptr) + hhdm_offset) : (ptr))
+#define physptr(ptr) ((uintptr_t)(ptr) >= hhdm_offset ? (void*)((uintptr_t)(ptr) - hhdm_offset) : (ptr))

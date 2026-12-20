@@ -196,8 +196,7 @@ bool psf_load(psf_font_t *font, const uint8_t *data, size_t size, psf_alloc_t al
         size_t glyphs_size = (size_t)font->glyph_count * font->glyph_size;
         if (glyphs_off + glyphs_size > size) return false;
 
-        if (font->has_unicode_table)
-            return build_unicode_map_psf1(font, glyphs_off + glyphs_size, alloc);
+        if (font->has_unicode_table) return build_unicode_map_psf1(font, glyphs_off + glyphs_size, alloc);
         return true;
     }
 
@@ -232,8 +231,7 @@ bool psf_load(psf_font_t *font, const uint8_t *data, size_t size, psf_alloc_t al
         if (glyphs_size / font->glyph_size != font->glyph_count) return false;
         if ((size_t)h.headersize + glyphs_size > size) return false;
 
-        if (font->has_unicode_table)
-            return build_unicode_map_psf2(font, (size_t)h.headersize + glyphs_size, alloc);
+        if (font->has_unicode_table) return build_unicode_map_psf2(font, (size_t)h.headersize + glyphs_size, alloc);
         return true;
     }
 
@@ -251,7 +249,7 @@ uint32_t psf_glyph_for_codepoint(const psf_font_t *font, uint32_t codepoint) {
     }
 
     uint32_t fallbacks[] = {0xFFFD, '?', 0};
-    for (size_t i = 0; i < sizeof(fallbacks) / sizeof(fallbacks[0]); i++) {
+    for (size_t i = 0; i < _Countof(fallbacks); i++) {
         uint32_t cp = fallbacks[i];
         if (font->unicode_map && cp < font->unicode_map_size) {
             uint32_t glyph = font->unicode_map[cp];

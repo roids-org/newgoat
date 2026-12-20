@@ -64,13 +64,20 @@ static void ioapic_write_redir(ioapic_t *dev, uint32_t pin, uint64_t val) {
 static ioapic_t *ioapic_for_gsi(uint32_t gsi) {
     for (size_t i = 0; i < ioapic_count; i++) {
         ioapic_t *dev = &ioapics[i];
-        if (gsi >= dev->gsi_base && (uint64_t)gsi < (uint64_t)dev->gsi_base + dev->redir_count)
-            return dev;
+        if (gsi >= dev->gsi_base && (uint64_t)gsi < (uint64_t)dev->gsi_base + dev->redir_count) return dev;
     }
     return nullptr;
 }
 
 static void ioapic_free_tables() {
+    for (size_t i = 0; i < ioapic_count; i++) {
+        if (!ioapics[i].mmio) continue;
+
+        auto page = align_down((uintptr_t)ioapics[i].mmio, PAGE_SIZE_4K);
+        mmu_unmap_single(pm_kernel, page, size_4k);
+        vaa_free(vaa_kernel_ctx, (void *)page, PAGE_SIZE_4K);
+    }
+
     if (isos_phys) pmm_free_pages(isos_phys, isos_pages);
     if (ioapics_phys) pmm_free_pages(ioapics_phys, ioapics_pages);
     ioapics = nullptr;
@@ -218,8 +225,7 @@ ngstatus_t ioapic_init() {
             }
         }
 
-        for (uint32_t pin = 0; pin < dev->redir_count; pin++)
-            ioapic_write_redir(dev, pin, REDIR_MASK);
+        for (uint32_t pin = 0; pin < dev->redir_count; pin++) ioapic_write_redir(dev, pin, REDIR_MASK);
     }
 
     ioapic_ready = true;
@@ -246,8 +252,7 @@ ngstatus_t ioapic_irq_to_gsi(uint8_t irq, uint32_t *out_gsi, uint16_t *out_flags
 
 ngstatus_t ioapic_route_gsi(uint32_t gsi, uint8_t vector, uint32_t dest_apic_id, uint16_t flags, bool masked) {
     if (!ioapic_ready) return NGS_NOT_INITIALIZED;
-    if (vector < 0x20 || vector == TRAP_VECTOR_SPURIOUS || dest_apic_id > 0xFFu)
-        return NGS_INVALID_PARAMETER;
+    if (vector < 0x20 || vector == TRAP_VECTOR_SPURIOUS || dest_apic_id > 0xFFu) return NGS_INVALID_PARAMETER;
 
     uint16_t pol = flags & ACPI_MADT_INTI_POLARITY_MASK;
     uint16_t trig = flags & ACPI_MADT_INTI_TRIGGER_MASK;

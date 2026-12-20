@@ -21,7 +21,9 @@ ngstatus_t devm_register_bus(bus_t *bus, bus_device_t *parent) {
         bus->devm_next = nullptr;
         auto link = &devm_buses;
         while (*link) link = &(*link)->devm_next;
-        *link = bus;
+
+        // Searches walk the list without the lock.
+        __atomic_store_n(link, bus, __ATOMIC_RELEASE);
     }
 
     klinfo("Registered bus %s", bus->name);
@@ -31,15 +33,9 @@ ngstatus_t devm_register_bus(bus_t *bus, bus_device_t *parent) {
 void devm_find_buses(bus_busclass_t class, devm_bus_cb_t cb, void *ctx) {
     if (!cb) return;
 
-    bus_t *bus;
-    {
-        scoped_spinlock_irqsr(&devm_buses_lock);
-        bus = devm_buses;
+    for (auto bus = __atomic_load_n(&devm_buses, __ATOMIC_ACQUIRE); bus; bus = __atomic_load_n(&bus->devm_next, __ATOMIC_ACQUIRE)) {
+        if (bus->class == class) cb(bus, ctx);
     }
-
-    for (; bus; bus = bus->devm_next) 
-        if (bus->class == class) 
-            cb(bus, ctx);
 }
 
 NG_EXPORT(devm_register_bus);

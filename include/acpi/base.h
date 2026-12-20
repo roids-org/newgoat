@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-typedef struct acpi_sdt_header {
+typedef struct [[gnu::packed]] acpi_sdt_header {
     char     signature[4];
     uint32_t length;
     uint8_t  revision;
@@ -12,4 +12,4 @@ typedef struct acpi_sdt_header {
     uint32_t oem_revision;
     uint32_t creator_id;
     uint32_t creator_revision;
-} __attribute__((packed)) acpi_sdt_header_t;
+} acpi_sdt_header_t;

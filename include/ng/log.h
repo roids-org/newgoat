@@ -1,5 +1,8 @@
 #pragma once
 
+#include <stdarg.h>
+#include <stdbool.h>
+
 typedef enum {
     LL_CRITICAL,
     LL_ERROR,
@@ -8,9 +11,6 @@ typedef enum {
     LL_VERBOSE,
     LL_MAX
 } loglevel_t;
-
-#include <stdarg.h>
-#include <stdbool.h>
 
 extern const char *loglevel_str[LL_MAX];
 extern bool klog_newline;

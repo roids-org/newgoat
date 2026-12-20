@@ -38,7 +38,7 @@ typedef enum {
 extern pagemap_t *pm_kernel;
 extern pagemap_t *pm_current;
 
-ngstatus_t mmu_init(void);
+ngstatus_t mmu_init();
 
 ngstatus_t mmu_pm_new(pagemap_t **out_pm);
 ngstatus_t mmu_pm_destroy(pagemap_t *pm);

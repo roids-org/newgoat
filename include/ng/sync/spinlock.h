@@ -19,8 +19,7 @@ static inline void spinlock_init(spinlock_t *lock) {
 
 static inline void spinlock_acquire(spinlock_t *lock) {
     while (__atomic_test_and_set(&lock->locked, __ATOMIC_ACQUIRE)) {
-        while (__atomic_load_n(&lock->locked, __ATOMIC_RELAXED))
-            __asm__ volatile("pause");
+        while (__atomic_load_n(&lock->locked, __ATOMIC_RELAXED)) __asm__ volatile("pause");
     }
 }
 
@@ -47,8 +46,7 @@ static inline void spinlock_release_irqrestore(
 ) {
     spinlock_release(lock);
 
-    if (state)
-        trap_enable();
+    if (state) trap_enable();
 }
 
 static inline bool spinlock_try_acquire_irqsave(
@@ -60,17 +58,16 @@ static inline bool spinlock_try_acquire_irqsave(
 
     auto result = spinlock_try_acquire(lock);
 
-    if (!result && *state)
-        trap_enable();
+    if (!result && *state) trap_enable();
 
     return result;
 }
 
 #define scoped_spinlock(lock) \
     spinlock_acquire(lock); \
-    defer { spinlock_release(lock); }
+    _Defer { spinlock_release(lock); }
 
 #define scoped_spinlock_irqsr(lock) \
     irq_state_t _irq_state; \
     spinlock_acquire_irqsave(lock, &_irq_state); \
-    defer { spinlock_release_irqrestore(lock, _irq_state); }
+    _Defer { spinlock_release_irqrestore(lock, _irq_state); }

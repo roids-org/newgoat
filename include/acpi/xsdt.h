@@ -2,7 +2,7 @@
 
 #include "base.h"
 
-typedef struct {
+typedef struct [[gnu::packed]] {
     char     signature[8];
     uint8_t  checksum;
     char     oem_id[6];
@@ -12,9 +12,9 @@ typedef struct {
     uint64_t xsdt_address;
     uint8_t  extended_checksum;
     uint8_t  reserved[3];
-} __attribute__((packed)) acpi_xsdp_t;
+} acpi_xsdp_t;
 
-typedef struct {
+typedef struct [[gnu::packed]] {
     acpi_sdt_header_t header;
     uint64_t entries[];
-} __attribute__((packed)) acpi_xsdt_t;
+} acpi_xsdt_t;
