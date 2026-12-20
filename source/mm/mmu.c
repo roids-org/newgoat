@@ -9,7 +9,6 @@
 #define KLOG_COMPONENT "k/mm/mmu"
 
 pagemap_t *pm_kernel;
-pagemap_t *pm_current;
 
 ngstatus_t mmu_pm_new(pagemap_t **out_pm) {
     if (!out_pm) return NGS_INVALID_PARAMETER;
@@ -41,18 +40,8 @@ ngstatus_t mmu_pm_new(pagemap_t **out_pm) {
     return NGS_OK;
 }
 
-ngstatus_t mmu_pm_destroy(pagemap_t *pm) {
-    if (!pm) return NGS_INVALID_PARAMETER;
-    // TO-DO
-    return NGS_OK;
-}
-
 ngstatus_t mmu_pm_activate(pagemap_t *pm) {
-    ngstatus_t status = mmu_pm_arch_activate(pm);
-    if (status != NGS_OK) return status;
-
-    pm_current = pm;
-    return NGS_OK;
+    return mmu_pm_arch_activate(pm);
 }
 
 ngstatus_t mmu_init() {
@@ -116,8 +105,16 @@ ngstatus_t mmu_map_region(pagemap_t *pm, uintptr_t virtbase, uintptr_t physbase,
     return NGS_OK;
 }
 
-static size_t mmu_page_bytes(mmu_size_t size) {
-    return size == size_1g ? PAGE_SIZE_1G : size == size_2m ? PAGE_SIZE_2M : PAGE_SIZE_4K;
+ngstatus_t mmu_map_single(pagemap_t *pm, uintptr_t virt, uintptr_t phys, mmap_prot_t prot, mmap_cache_t cache, mmu_size_t size) {
+    if (!pm || !pm->ptr || !virt || !(prot & prot_read)) return NGS_INVALID_PARAMETER;
+
+    auto page_bytes = mmu_page_bytes(size);
+    if (virt % page_bytes || phys % page_bytes) return NGS_INVALID_PARAMETER;
+
+    auto replaced = false;
+    auto status = mmu_arch_map_single(pm, virt, phys, prot, cache, size, &replaced);
+    if (status == NGS_OK && replaced) mmu_arch_invalidate_remote(virt, page_bytes);
+    return status;
 }
 
 ngstatus_t mmu_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size) {

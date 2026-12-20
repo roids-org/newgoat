@@ -36,7 +36,6 @@ typedef enum {
 } mmu_size_t;
 
 extern pagemap_t *pm_kernel;
-extern pagemap_t *pm_current;
 
 ngstatus_t mmu_init();
 
@@ -51,6 +50,8 @@ ngstatus_t mmu_pm_arch_activate(pagemap_t *pm);
 ngstatus_t mmu_map_single(pagemap_t *pm, uintptr_t virt, uintptr_t phys, mmap_prot_t prot, mmap_cache_t cache, mmu_size_t size);
 ngstatus_t mmu_map_region(pagemap_t *pm, uintptr_t virtbase, uintptr_t physbase, mmap_prot_t prot, mmap_cache_t cache, size_t size);
 
+ngstatus_t mmu_arch_map_single(pagemap_t *pm, uintptr_t virt, uintptr_t phys, mmap_prot_t prot, mmap_cache_t cache, mmu_size_t size, bool *out_replaced);
+
 ngstatus_t mmu_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size);
 ngstatus_t mmu_unmap_region(pagemap_t *pm, uintptr_t virtbase, size_t size);
 ngstatus_t mmu_arch_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size);
@@ -59,3 +60,7 @@ ngstatus_t mmu_arch_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size)
 ngstatus_t mmu_lookup(pagemap_t *pm, uintptr_t virt, uintptr_t *out_phys, mmap_prot_t *out_prot);
 
 void mmu_arch_invalidate_remote(uintptr_t virt, size_t size);
+
+static inline size_t mmu_page_bytes(mmu_size_t size) {
+    return size == size_1g ? PAGE_SIZE_1G : size == size_2m ? PAGE_SIZE_2M : PAGE_SIZE_4K;
+}
