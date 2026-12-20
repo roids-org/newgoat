@@ -15,6 +15,7 @@ typedef enum ngstatus {
     NGS_ALREADY_EXISTS      = 0x10009,
     NGS_CORRUPT             = 0x10010,
     NGS_UNSUPPORTED         = 0x10011,
+    NGS_NOT_READY           = 0x10012,
 
     NGS_EXEC_NOT_MATCHING    = 0x20000,
     NGS_EXEC_WRONG_ARCH      = 0x20001,

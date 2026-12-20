@@ -19,6 +19,11 @@ void *memset(void *s, int c, size_t n) {
     return s;
 }
 
+static void *(*volatile memset_v)(void *, int, size_t) = memset;
+void memzero_explicit(void *p, size_t n) {
+    memset_v(p, 0, n);
+}
+
 void *memmove(void *dest, const void *src, size_t n) {
     uint8_t *pdest = dest;
     const uint8_t *psrc = src;

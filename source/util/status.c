@@ -28,7 +28,9 @@ const char *ngstatus_string(ngstatus_t status) {
             return "The resource is corrupt";
         case NGS_UNSUPPORTED:
             return "The operation is unsupported";
-
+        case NGS_NOT_READY:
+            return "The resource isn't ready yet.";
+        
         case NGS_EXEC_NOT_MATCHING:
             return "The executable is not a match for this executable loader.";
         case NGS_EXEC_WRONG_ARCH:

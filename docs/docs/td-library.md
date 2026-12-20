@@ -56,5 +56,10 @@ A collection of specs. Mainly used for AI agents, but you can use it to have res
 - PC Screen Font (OSDev Wiki): https://osdev.wiki/PC_Screen_Font
 - PC Screen Font (Wikipedia): https://en.wikipedia.org/wiki/PC_Screen_Font
 
+## Cryptography
+
+- RFC 8439 — ChaCha20 and Poly1305 for IETF Protocols: [https://www.rfc-editor.org/rfc/rfc8439](https://www.rfc-editor.org/rfc/rfc8439)
+- Fast-key-erasure random-number generators (D. J. Bernstein): [https://blog.cr.yp.to/20170723-random.html](https://blog.cr.yp.to/20170723-random.html)
+
 ## Footnotes
 [^1]: <img src="https://undertale.wiki/images/Sans_overworld.png" alt="Sans" width="32">

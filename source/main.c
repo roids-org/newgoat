@@ -5,10 +5,13 @@
 #include <ng/dev/vt/vt.h>
 #include <ng/kem.h>
 #include <ng/log.h>
+#include <ng/mm/pmm.h>
 #include <ng/mm.h>
 #include <ng/modm.h>
 #include <ng/mp.h>
 #include <ng/status.h>
+#include <ng/sec/rng.h>
+#include <ng/sec/rng_epool.h>
 #include <printf.h>
 #include <stdint.h>
 
@@ -45,6 +48,13 @@ void kmain(void) {
     KINIT("secondary HARTs", mp_bringup_harts());
 
     modm_init_allbuiltin();
+
+    rng_init();
+
+    auto out = 0lu;
+    if (rng_getu64(&out) == NGS_OK) {
+        klinfo("Random 64-bit integer: 0x%lx", out);
+    }
 
     klinfo("We have nothing to do.");
     for (;;);

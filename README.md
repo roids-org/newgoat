@@ -14,6 +14,7 @@ Install GNU make, curl, LLVM with Clang and LLD (latest version as the kernel us
 ## Credits
 The Newgoat kernel depends on these projects:
 
+- [gh:blake3-team/blake3](https://github.com/BLAKE3-team/BLAKE3): The reference BLAKE3 C implementation, found [here](source/sec/rng/blake3/)
 - [gh:fcambus/spleen](https://github.com/fcambus/spleen): The virtual terminal's default [font](source/dev/vt/gfxvt/spleen-8x16.psfu)
 - [gh:mpaland/printf](https://github.com/mpaland/printf): The kernel's printf implementation.
 - [gh:Limine-Bootloader](https://github.com/Limine-Bootloader): For booting the kernel. We're planning on replacing it by an in-house loader.
