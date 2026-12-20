@@ -1,5 +1,6 @@
 #pragma once
 
+#include <ng/sched.h>
 #include <ng/status.h>
 #include <ng/time.h>
 #include <stdbool.h>
@@ -15,6 +16,7 @@ typedef struct mp_hart {
 
     void *prv_data;
     time_hart_t time;
+    sched_hart_t sched;
 
     struct mp_hart *next;
 } mp_hart_t;

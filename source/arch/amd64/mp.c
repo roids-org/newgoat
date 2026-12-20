@@ -7,6 +7,7 @@
 #include <ng/mm/mmu.h>
 #include <ng/mm/pmm.h>
 #include <ng/mp.h>
+#include <ng/sched.h>
 #include <ng/status.h>
 #include <ng/time.h>
 #include <ng/trap.h>
@@ -55,9 +56,7 @@ atomic_uint_fast64_t counter = 0;
     
     atomic_fetch_add(&counter, 1);
 
-    trap_enable();
-    
-    for (;;) hlt();
+    sched_run_idle();
 }
 
 ngstatus_t mp_arch_finish_register(mp_hart_t *hart) {

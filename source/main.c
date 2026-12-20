@@ -13,6 +13,7 @@
 #include <ng/status.h>
 #include <ng/sec/rng.h>
 #include <ng/sec/rng_epool.h>
+#include <ng/sched.h>
 #include <ng/time.h>
 #include <ng/trap.h>
 #include <printf.h>
@@ -52,6 +53,7 @@ void kmain() {
     auto date_status = date_init();
     if (date_status != NGS_OK) klwarn("Couldn't initialize the date: %s", ngstatus_string(date_status));
 
+    KINIT("scheduler", sched_init());
     KINIT("secondary HARTs", mp_bringup_harts());
 
     rng_init();
@@ -62,5 +64,5 @@ void kmain() {
     klinfo("We have nothing to do.");
 
     trap_enable();
-    for (;;) arch_halt();
+    thread_exit();
 }

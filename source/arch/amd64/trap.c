@@ -2,6 +2,7 @@
 #include <ng/arch.h>
 #include <ng/abort.h>
 #include <ng/log.h>
+#include <ng/sched.h>
 #include <ng/sync/spinlock.h>
 #include <ng/trap.h>
 #include <printf.h>
@@ -67,6 +68,7 @@ void trap(arch_context_t *regs) {
 
     if (regs->intno < 256 && trap_handlers[regs->intno]) {
         trap_handlers[regs->intno](regs);
+        if (regs->intno >= 0x20) sched_trap_exit();
         return;
     }
 
