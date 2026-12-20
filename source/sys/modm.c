@@ -207,7 +207,29 @@ void modm_load_bootmodules() {
         auto file = response->modules[i];
         auto path = file->path ? file->path : "(unknown)";
 
+        // Executables are user programs, started by process_start_init().
+        exec_ftype type;
+        if (elf_gettype(file->address, file->size, &type) == NGS_OK && type == EXEC_EXECUTABLE) continue;
+
         auto status = modm_load(file->address, file->size);
         if (status != NGS_OK) klerrr("Failed to load module %s: %s", path, ngstatus_string(status));
     }
+}
+
+size_t modm_boot_file_count() {
+    auto response = module_request.response;
+    return response ? response->module_count : 0;
+}
+
+ngstatus_t modm_boot_file(size_t index, modm_boot_file_t *out_file) {
+    if (!out_file) return NGS_INVALID_PARAMETER;
+    if (index >= modm_boot_file_count()) return NGS_NOT_FOUND;
+
+    auto file = module_request.response->modules[index];
+    *out_file = (modm_boot_file_t) {
+        .address = file->address,
+        .size    = file->size,
+        .path    = file->path ? file->path : "(unknown)",
+    };
+    return NGS_OK;
 }
