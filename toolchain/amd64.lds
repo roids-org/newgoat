@@ -1,5 +1,5 @@
 OUTPUT_FORMAT(elf64-x86-64)
-ENTRY(kmain_amd64)
+ENTRY(kentry_amd64)
 
 PHDRS {
     text PT_LOAD;

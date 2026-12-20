@@ -1,3 +1,4 @@
+// The frame is 16-byte aligned on entry (SDM Vol. 3A, 7.14.2), and the pushes below keep the FXSAVE area aligned too.
 .macro TRAP_NOERR num
 .global trap_no\num
 trap_no\num:
@@ -21,7 +22,11 @@ trap_no\num:
     pushq %r15
 
     mov %rsp, %rdi
+    sub $512, %rsp
+    fxsave64 (%rsp)
     call trap
+    fxrstor64 (%rsp)
+    add $512, %rsp
 
     popq %r15
     popq %r14
@@ -65,7 +70,11 @@ trap_no\num:
     pushq %r15
 
     mov %rsp, %rdi
+    sub $512, %rsp
+    fxsave64 (%rsp)
     call trap
+    fxrstor64 (%rsp)
+    add $512, %rsp
 
     popq %r15
     popq %r14

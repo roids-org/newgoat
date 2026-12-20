@@ -282,6 +282,10 @@ void gdttss_init(gdttss_t *ctx);
 void pic_disable();
 
 ngstatus_t rtc_init();
+
+struct limine_mp_info;
+void mp_ap_entry_amd64(struct limine_mp_info *info);
+[[noreturn]] void mp_ap_entry(struct limine_mp_info *info);
 ngstatus_t tsc_init();
 
 ngstatus_t lapic_init_current_cpu();

@@ -25,7 +25,7 @@ static volatile struct limine_mp_request mp_request = {
 static bool mp_started;
 atomic_uint_fast64_t counter = 0;
 
-[[noreturn]] static void mp_ap_entry(struct limine_mp_info *info) {
+[[noreturn]] void mp_ap_entry(struct limine_mp_info *info) {
     (void)info;
     trap_disable();
 
@@ -93,7 +93,7 @@ ngstatus_t mp_bringup_harts() {
         if (hart->lapic_id == response->bsp_lapic_id) continue;
 
         __atomic_store_n(
-            &hart->goto_address, mp_ap_entry, 
+            &hart->goto_address, mp_ap_entry_amd64, 
             __ATOMIC_RELEASE
         );
 
