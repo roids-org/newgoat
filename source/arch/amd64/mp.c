@@ -46,17 +46,25 @@ atomic_uint_fast64_t counter = 0;
     trap_load_current_cpu();
 
     mmu_pm_activate(pm_kernel);
-    if (lapic_init_current_cpu() == NGS_OK) {
-        tlb_init_current_hart();
+    if (lapic_init_current_cpu() != NGS_OK) {
+        klwarn("Couldn't initialize LAPIC for HART %u.", hart->id);
+        goto after_lapic_dependent_stuff;
+    }
+    
+    tlb_init_current_hart();
 
-        auto status = time_init_current_hart();
-        if (status != NGS_OK) klwarn("Couldn't initialize time for HART %u: %s", hart->id, ngstatus_string(status));
-    } else klwarn("Couldn't initialize LAPIC for HART %u.", hart->id);
-
+    auto status = time_init_current_hart();
+    if (status != NGS_OK) klwarn("Couldn't initialize time for HART %u: %s", 
+        hart->id, ngstatus_string(status));
+    
+after_lapic_dependent_stuff:
     klinfo("HART %u is now online.", hart->id);
     
-    auto status = arch_syscall_init_current_hart();
-    if (status != NGS_OK) klwarn("Couldn't initialize syscalls for HART %u: %s", hart->id, ngstatus_string(status));
+    status = arch_syscall_init_current_hart();
+    if (status != NGS_OK) 
+        klwarn("Couldn't initialize syscalls for HART %u: %s", 
+            hart->id, 
+            ngstatus_string(status));
 
     atomic_fetch_add(&counter, 1);
 
@@ -68,12 +76,15 @@ ngstatus_t mp_arch_finish_register(mp_hart_t *hart) {
 
     auto result = pmm_alloc_bytes(sizeof(mp_hart_amd64_t), &hart->prv_data);
     if (result != NGS_OK) return result;
+
     hart->prv_data = hhdmptr(hart->prv_data);
     memset(hart->prv_data, 0, sizeof(mp_hart_amd64_t));
 
-    // The boot HART keeps the GDT and TSS it loaded before being registered.
     auto hart_amd64 = (mp_hart_amd64_t *)hart->prv_data;
-    hart_amd64->tss = hart->id ? &hart_amd64->gdttss.tss : &gdttss_early()->tss;
+    hart_amd64->tss = 
+        hart->id 
+        ? &hart_amd64->gdttss.tss 
+        : &gdttss_early()->tss;
 
     return NGS_OK;
 }
@@ -88,18 +99,18 @@ mp_hart_t *mp_arch_current() {
     return hart;
 }
 
-uint32_t mp_current_hwid() {
-    return lapic_id();
-}
+uint32_t mp_current_hwid() { return lapic_id(); }
 
 ngstatus_t mp_bringup_harts() {
     if (mp_started) return NGS_OK;
     if (!mp_current() || !mp_hart_count()) return NGS_NOT_INITIALIZED;
 
     struct limine_mp_response *response = mp_request.response;
-    if (!response || !response->cpus || !response->cpu_count) return NGS_EXPECTATION_FAILED;
+    if (!response || !response->cpus || !response->cpu_count) 
+        return NGS_EXPECTATION_FAILED;
 
-    if (mp_current_hwid() != response->bsp_lapic_id) return NGS_EXPECTATION_FAILED;
+    if (mp_current_hwid() != response->bsp_lapic_id)
+        return NGS_EXPECTATION_FAILED;
 
     auto status = tlb_init();
     if (status != NGS_OK) return status;
