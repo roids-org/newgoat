@@ -38,7 +38,7 @@ void kmain() {
 
     vt_init();
     
-    klinfo("Newgoat 0.0-milestone2. Copyright (C) Roids contributors :)");
+    klinfo("Newgoat 0.0-milestone3. Copyright (C) Roids contributors :)");
 
     KINIT("KEM", kem_init());
     KINIT("memory management", mm_init());
