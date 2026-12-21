@@ -3,8 +3,8 @@
 #include <ng/mm/baseops.h>
 #include <ng/mm/pmm.h>
 #include <ng/abort.h>
-#include <ng/kimage.h>
 #include <ng/log.h>
+#include <ng/module.h>
 #include <ng/status.h>
 
 #define KLOG_COMPONENT "k/mm/mmu"
@@ -59,14 +59,11 @@ ngstatus_t mmu_init() {
     ngstatus_t status;
     if ((status = mmu_pm_new(&pm_kernel)) != NGS_OK) return status;
 
-    auto kernel = kimage_get();
+    auto kernel = module_get_kernel();
     if (!kernel) return NGS_NOT_INITIALIZED;
 
-    mmu_kernel_map_t map = {
-        .vbase = kernel->elf.vmin,
-        .pbase = kernel->pbase + (kernel->elf.vmin - kernel->vbase),
-    };
-    if ((status = elf_image_foreach_segment(&kernel->elf, mmu_map_kernel_segment, &map)) != NGS_OK) return status;
+    mmu_kernel_map_t map = { .vbase = kernel->vbase, .pbase = kernel->pbase };
+    if ((status = elf_image_foreach_segment(&kernel->image, mmu_map_kernel_segment, &map)) != NGS_OK) return status;
 
     if ((status = pmm_map_hhdm(pm_kernel)) != NGS_OK) return status;
 

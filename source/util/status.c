@@ -30,6 +30,12 @@ const char *ngstatus_string(ngstatus_t status) {
             return "The operation is unsupported";
         case NGS_NOT_READY:
             return "The resource isn't ready yet.";
+        case NGS_DEPENDENCIES_UNMET:
+            return "A dependency isn't online";
+        case NGS_UNKNOWN:
+            return "The resource is unknown";
+        case NGS_ALREADY_LOADED:
+            return "The resource is already loaded";
         
         case NGS_EXEC_NOT_MATCHING:
             return "The executable is not a match for this executable loader.";

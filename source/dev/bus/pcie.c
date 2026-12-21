@@ -8,6 +8,7 @@
 #include <ng/mm/mmu.h>
 #include <ng/mm/pmm.h>
 #include <ng/mm/vaa.h>
+#include <ng/module.h>
 #include <ng/sec/rng.h>
 #include <ng/status.h>
 #include <printf.h>
@@ -309,7 +310,7 @@ static ngstatus_t pcie_add_segment(const acpi_mcfg_entry_t *entry) {
     return devm_register_bus(&pbus->base, nullptr);
 }
 
-ngstatus_t pcie_init() {
+static ngstatus_t pcie_init() {
     const acpi_sdt_header_t *header;
     auto status = acpi_get_table("MCFG", &header);
     if (status != NGS_OK) return status;
@@ -325,3 +326,28 @@ ngstatus_t pcie_init() {
 
     return NGS_OK;
 }
+
+static void pcie_dispose() {}
+
+static const char *const pcie_dependencies[] = { NGMODULE_KERNEL_NAME };
+
+static const ngmodule_desc_t pcie_module = {
+    .magic            = NGMODULE_DESC_MAGIC,
+    .name             = "pcie",
+    .description      = "PCI Express bus driver",
+    .dependencies     = pcie_dependencies,
+    .dependency_count = _Countof(pcie_dependencies),
+    .init             = pcie_init,
+    .dispose          = pcie_dispose,
+};
+
+NG_MODULE_BUILTIN(pcie_module);
+
+NG_EXPORT(pcie_cfg_read8);
+NG_EXPORT(pcie_cfg_read16);
+NG_EXPORT(pcie_cfg_read32);
+NG_EXPORT(pcie_cfg_write16);
+NG_EXPORT(pcie_cfg_write32);
+NG_EXPORT(pcie_find_capability);
+NG_EXPORT(pcie_enable);
+NG_EXPORT(pcie_map_bar_range);

@@ -40,12 +40,26 @@ $(BUILDDIR)/limine-binary:
 	rm -rf $@
 	cd $(BUILDDIR) && curl -L https://github.com/Limine-Bootloader/Limine/releases/latest/download/limine-binary.tar.gz | gunzip | tar -xf -
 
-$(TESTDISKDIR): $(BUILDDIR)/limine-binary $(OUTPUT) limine.conf
+# lld can't set the OSABI, so ELFOSABI_NEWGOATKM (43) is patched in afterwards.
+TESTMODCFLAGS := -O2 -Wall -Wextra -std=c2y -fdefer-ts -ffreestanding -fPIC \
+	-fno-stack-protector -mno-red-zone -mno-80387 -mno-mmx -mno-sse -mno-sse2 \
+	-target x86_64-unknown-none-elf -I $(INCLUDEDIR)
+
+TESTMODS := $(BUILDDIR)/test/module-hello.ngk
+
+$(BUILDDIR)/test/%.ngk: test/%.c
+	mkdir -p $(dir $@)
+	$(CC) $(TESTMODCFLAGS) -c $< -o $@.o
+	$(LD) -shared -nostdlib -z now -z max-page-size=0x1000 -o $@ $@.o
+	printf '\053' | dd of=$@ bs=1 seek=7 count=1 conv=notrunc status=none
+
+$(TESTDISKDIR): $(BUILDDIR)/limine-binary $(OUTPUT) limine.conf $(TESTMODS)
 	rm -rf $(TESTDISKDIR)
 	mkdir -p $(TESTDISKDIR)/EFI/BOOT
 	cp -v $(BUILDDIR)/limine-binary/BOOT*.EFI $(TESTDISKDIR)/EFI/BOOT/
 	cp -v limine.conf $(TESTDISKDIR)/EFI/BOOT/
 	cp -v $(OUTPUT) $(TESTDISKDIR)/
+	cp -v $(TESTMODS) $(TESTDISKDIR)/
 
 .PHONY: test-clean
 test-clean:

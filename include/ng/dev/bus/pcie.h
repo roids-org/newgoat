@@ -67,8 +67,6 @@ typedef struct pcie_device {
     struct pcie_device *next;
 } pcie_device_t;
 
-ngstatus_t pcie_init();
-
 uint8_t  pcie_cfg_read8(pcie_device_t *dev, uint16_t offset);
 uint16_t pcie_cfg_read16(pcie_device_t *dev, uint16_t offset);
 uint32_t pcie_cfg_read32(pcie_device_t *dev, uint16_t offset);

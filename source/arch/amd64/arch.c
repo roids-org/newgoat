@@ -3,7 +3,7 @@
 #include <ng/arch/amd64/apic.h>
 #include <ng/mm/baseops.h>
 #include <ng/log.h>
-#include <ng/kimage.h>
+#include <ng/module.h>
 #include <stdint.h>
 
 #define KLOG_COMPONENT "k/arch/main"
@@ -70,10 +70,12 @@ void arch_backtrace_from_ctx(arch_context_t *ctx, loglevel_t lvl, const char *cm
         uintptr_t ra = frame[1];
 
         // A call that never returns leaves ra just past its function, so the call instruction itself is looked up.
+        const ngmodule_t *module;
         const char *name;
-        uintptr_t offset;
-        if (kimage_find_symbol(ra - 1, &name, &offset) == NGS_OK) klog(lvl, cmp, "#%u %s+0x%llx (%p)", index, name, offset + 1, (void *)ra);
-        else klog(lvl, cmp, "#%u %p", index, (void *)ra);
+        uintptr_t base, offset;
+        if (module_query_symbol(ra - 1, &module, &name, &base, &offset) != NGS_OK) klog(lvl, cmp, "#%u %p", index, (void *)ra);
+        else if (name) klog(lvl, cmp, "#%u %s!%s+0x%llx (%p)", index, module->desc->name, name, offset + 1, (void *)ra);
+        else klog(lvl, cmp, "#%u %s+0x%llx (%p)", index, module->desc->name, ra - module->vbase, (void *)ra);
 
         if (previous <= address || previous - address > MAX_BACKTRACE_DISTANCE ||
             previous % _Alignof(uintptr_t)) {

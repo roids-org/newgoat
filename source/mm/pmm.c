@@ -3,6 +3,7 @@
 #include <ng/log.h>
 #include <ng/mm/mmu.h>
 #include <ng/mm/pmm.h>
+#include <ng/module.h>
 #include <ng/status.h>
 #include <ng/sync/spinlock.h>
 #include <ng/util/bitmap.h>
@@ -244,3 +245,7 @@ ngstatus_t pmm_get_range(uint64_t *base, uint64_t *end) {
 
     return NGS_OK;
 }
+
+NG_EXPORT(hhdm_offset);
+NG_EXPORT(pmm_alloc_align);
+NG_EXPORT(pmm_free);
