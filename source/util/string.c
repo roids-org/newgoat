@@ -1,3 +1,5 @@
+#include <ng/mm/baseops.h>
+#include <ng/mm/pmm.h>
 #include <ng/util/string.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -42,4 +44,16 @@ char *strtok_r(char *s, const char *delim, char **save) {
     if (*s) *s++ = '\0';
     *save = s;
     return token;
+}
+
+char *strdup(const char *s) {
+    if (!s) return nullptr;
+
+    auto size = strlen(s) + 1;
+    void *phys;
+    if (pmm_alloc_bytes(size, &phys) != NGS_OK) return nullptr;
+
+    char *copy = hhdmptr(phys);
+    memcpy(copy, s, size);
+    return copy;
 }
