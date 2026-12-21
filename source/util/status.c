@@ -38,6 +38,8 @@ const char *ngstatus_string(ngstatus_t status) {
             return "The resource is already loaded";
         case NGS_NOT_IMPLEMENTED:
             return "The operation isn't implemented";
+        case NGS_ACCESS_DENIED:
+            return "Access denied";
         
         case NGS_EXEC_NOT_MATCHING:
             return "The executable is not a match for this executable loader.";
