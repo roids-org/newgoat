@@ -1,4 +1,4 @@
-#include "amd64.h"
+#include "../../../amd64.h"
 #include <acpi.h>
 #include <ng/date.h>
 #include <ng/dev/acpi.h>
