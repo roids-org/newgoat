@@ -59,9 +59,8 @@ ngstatus_t arch_irq_init() {
 
 void arch_halt() { hlt(); }
 
-void arch_backtrace(loglevel_t lvl, const char *cmp) {
-    uintptr_t *frame;
-    __asm__ volatile("mov %%rbp, %0" : "=r"(frame));
+void arch_backtrace_from_ctx(arch_context_t *ctx, loglevel_t lvl, const char *cmp) {
+    uintptr_t *frame = (uintptr_t*)ctx->rbp;
 
     for (uint32_t index = 0; frame && index < MAX_BACKTRACE_FRAMES; index++) {
         uintptr_t address = (uintptr_t)frame;
@@ -85,6 +84,13 @@ void arch_backtrace(loglevel_t lvl, const char *cmp) {
         }
         frame = (uintptr_t *)previous;
     }
+}
+
+void arch_backtrace(loglevel_t lvl, const char *cmp) {
+    arch_context_t c;
+    __asm__ volatile("mov %%rbp, %0" : "=r"(c.rbp));
+
+    arch_backtrace_from_ctx(&c, lvl, cmp);
 }
 
 void arch_io_wait() { io_wait(); }
