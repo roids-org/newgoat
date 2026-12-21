@@ -21,3 +21,25 @@ bool strisvalid(const char *s, size_t max) {
     for (size_t i = 0; i < max; i++) if (s[i] == '\0') return true;
     return false;
 }
+
+static bool strtok_isdelim(char c, const char *delim) {
+    for (; *delim; delim++) if (c == *delim) return true;
+    return false;
+}
+
+char *strtok_r(char *s, const char *delim, char **save) {
+    if (!s) s = *save;
+
+    while (*s && strtok_isdelim(*s, delim)) s++;
+    if (!*s) {
+        *save = s;
+        return nullptr;
+    }
+
+    auto token = s;
+    while (*s && !strtok_isdelim(*s, delim)) s++;
+
+    if (*s) *s++ = '\0';
+    *save = s;
+    return token;
+}
