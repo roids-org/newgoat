@@ -36,6 +36,10 @@ ngstatus_t elf_image_relocate(const elf_image_t *img, void *dest, uintptr_t base
 ngstatus_t elf_image_find_section(const elf_image_t *img, const char *name,
                                   uintptr_t *addr, size_t *size);
 
+// addr is a link-time address. Gives the closest function or untyped symbol at or below it.
+ngstatus_t elf_image_find_symbol(const elf_image_t *img, uintptr_t addr,
+                                 const char **out_name, uintptr_t *out_offset);
+
 // offset is relative to the start of the span.
 ngstatus_t elf_image_foreach_segment(const elf_image_t *img,
                                      elf_segment_cb_t cb, void *ctx);

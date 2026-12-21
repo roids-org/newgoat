@@ -6,6 +6,7 @@ typedef enum {
     EXEC_DYNAMIC_LIB,
     // Some libraries (such as glibc) can be either loaded or ran as a program.
     EXEC_EXECUTABLE_DYNAMIC_LIB,
+    EXEC_KERNEL,
     EXEC_KERNEL_MODULE
 } exec_ftype;
 

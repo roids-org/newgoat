@@ -66,9 +66,11 @@ include test.mk
 $(INCLUDEDIR)/limine.h:
 	curl -o $@ -L https://raw.githubusercontent.com/Limine-Bootloader/limine-protocol/refs/heads/trunk/include/limine.h
 
+# lld can't set the OSABI, so ELFOSABI_NEWGOATK (42) is patched in afterwards.
 $(OUTPUT): $(TOOLCHAINDIR)/$(KARCH).lds $(OBJ)
 	mkdir -p "$(dir $@)"
 	$(LD) $(LDFLAGS) $(OBJ) -o $@
+	printf '\052' | dd of=$@ bs=1 seek=7 count=1 conv=notrunc status=none
 
 $(BUILDDIR)/%.c.o: %.c include/limine.h
 	mkdir -p "$(dir $@)"

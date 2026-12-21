@@ -40,7 +40,7 @@ $(BUILDDIR)/limine-binary:
 	rm -rf $@
 	cd $(BUILDDIR) && curl -L https://github.com/Limine-Bootloader/Limine/releases/latest/download/limine-binary.tar.gz | gunzip | tar -xf -
 
-# lld can't set the OSABI, so ELFOSABI_NEWGOATK (43) is patched in afterwards.
+# lld can't set the OSABI, so ELFOSABI_NEWGOATKM (43) is patched in afterwards.
 TESTMODCFLAGS := -O2 -Wall -Wextra -std=c2y -fdefer-ts -ffreestanding -fPIC \
 	-fno-stack-protector -mno-red-zone -mno-80387 -mno-mmx -mno-sse -mno-sse2 \
 	-target x86_64-unknown-none-elf -I $(INCLUDEDIR)

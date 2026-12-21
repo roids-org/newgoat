@@ -124,16 +124,6 @@ ngstatus_t elf_validate(void *base, size_t size) {
 
     if (ehdr->e_type == ET_NONE) return NGS_EXEC_INVALID_FMT;
 
-    // Static executables are a pain in the ass, they can't be
-    // relocated, they want to be placed at a specific address,
-    // they say "fuck you" to shared libs & ASLR.
-    //
-    // The only real use case for them is for containing the kernel
-    // itself, not for userland executables or kernel modules.
-    //
-    // So we won't bother supporting these executable crap.
-    if (ehdr->e_type == ET_EXEC) return NGS_EXEC_UNSUPPORTED_FMT;
-
     // Newgoat doesn't need to support relocatable objects, 
     // and won't need to support relocatable objects.
     if (ehdr->e_type == ET_REL) return NGS_EXEC_UNSUPPORTED_FMT;
@@ -168,8 +158,25 @@ ngstatus_t elf_gettype(void *base, size_t size, exec_ftype *out) {
         return NGS_EXEC_NOT_MATCHING;
     }
 
-    if (ehdr->e_type == ET_DYN &&
+    // Static executables are a pain in the ass, they can't be
+    // relocated, they want to be placed at a specific address,
+    // they say "fuck you" to shared libs & ASLR.
+    //
+    // The only real use case for them is for containing the kernel
+    // itself, hence this check.
+    //
+    // So we won't bother supporting these executable crap for userland
+    // stuff.
+    if (ehdr->e_type == ET_EXEC &&
         ehdr->e_ident[EI_OSABI] == ELFOSABI_NEWGOATK) {
+
+        *out = EXEC_KERNEL;
+        return NGS_OK;
+    }
+
+    if (ehdr->e_type == ET_DYN &&
+        ehdr->e_ident[EI_OSABI] == ELFOSABI_NEWGOATKM) {
+        
         *out = EXEC_KERNEL_MODULE;
         return NGS_OK;
     }
@@ -330,6 +337,63 @@ ngstatus_t elf_image_find_section(const elf_image_t *img, const char *name, uint
     }
 
     return NGS_NOT_FOUND;
+}
+
+ngstatus_t elf_image_find_symbol(const elf_image_t *img, uintptr_t addr, const char **out_name, uintptr_t *out_offset) {
+    if (!img || !out_name || !out_offset) return NGS_INVALID_PARAMETER;
+
+    const Elf64_Shdr *shdrs;
+    auto status = elf_section_headers(img, &shdrs);
+    if (status != NGS_OK) return status;
+
+    const Elf64_Shdr *symtab = nullptr;
+    for (size_t i = 0; i < img->ehdr->e_shnum && !symtab; i++) {
+        if (shdrs[i].sh_type == SHT_SYMTAB) symtab = &shdrs[i];
+    }
+    if (!symtab) return NGS_NOT_FOUND;
+
+    if (symtab->sh_entsize != sizeof(Elf64_Sym) || symtab->sh_link >= img->ehdr->e_shnum) return NGS_EXEC_INVALID_FMT;
+
+    auto strtab = &shdrs[symtab->sh_link];
+    if (strtab->sh_type != SHT_STRTAB) return NGS_EXEC_INVALID_FMT;
+    if (!elf_in_bounds(symtab->sh_offset, symtab->sh_size, img->file_size) ||
+        !elf_in_bounds(strtab->sh_offset, strtab->sh_size, img->file_size)) {
+        return NGS_CORRUPT;
+    }
+
+    auto syms    = (const Elf64_Sym *)(img->file + symtab->sh_offset);
+    auto count   = symtab->sh_size / sizeof(Elf64_Sym);
+    auto strings = (const char *)(img->file + strtab->sh_offset);
+
+    const Elf64_Sym *best = nullptr;
+    for (size_t i = 0; i < count; i++) {
+        auto sym  = &syms[i];
+        auto type = ELF64_ST_TYPE(sym->st_info);
+
+        if (type != STT_FUNC && type != STT_NOTYPE) continue;
+        if (sym->st_shndx == SHN_UNDEF || !sym->st_value || addr < sym->st_value) continue;
+
+        // A sized symbol only covers its own bytes. An unsized one reaches up to the next symbol.
+        if (sym->st_size && addr - sym->st_value >= sym->st_size) continue;
+        if (sym->st_name >= strtab->sh_size || !strings[sym->st_name]) continue;
+
+        // Among symbols at the same address, the smallest one is the most precise.
+        if (best && (sym->st_value < best->st_value ||
+            (sym->st_value == best->st_value && sym->st_size >= best->st_size))) {
+            continue;
+        }
+
+        best = sym;
+    }
+
+    if (!best) return NGS_NOT_FOUND;
+
+    auto name = strings + best->st_name;
+    if (!strisvalid(name, strtab->sh_size - best->st_name)) return NGS_EXEC_INVALID_FMT;
+
+    *out_name   = name;
+    *out_offset = addr - best->st_value;
+    return NGS_OK;
 }
 
 ngstatus_t elf_image_foreach_segment(const elf_image_t *img,
