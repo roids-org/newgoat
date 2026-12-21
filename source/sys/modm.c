@@ -2,6 +2,7 @@
 #include <ng/exec.h>
 #include <ng/exec/elf.h>
 #include <ng/log.h>
+#include <ng/mm/baseops.h>
 #include <ng/mm/mmu.h>
 #include <ng/mm/pmm.h>
 #include <ng/mm/vaa.h>
@@ -17,12 +18,13 @@
 
 typedef struct modm_dynmodule {
     struct modm_dynmodule *next;
-    const char            *name;
+    // Copied: a module that fails to initialize is freed, but its record stays.
+    char                   name[32];
     const ng_module_t     *module;
     uintptr_t              base;
     size_t                 size;
 
-    // Only the kernel's file is kept, so only its symbols are known.
+    // Opened on a copy of the module's file, kept for its symbols.
     elf_image_t            image;
     bool                   has_image;
 } modm_dynmodule_t;
@@ -86,14 +88,18 @@ ngstatus_t modm_find_symbol(uintptr_t address, modm_symbol_t *out_symbol) {
 
     // Records are only ever added, and each one is complete before it's published, so no lock is needed.
     auto record = __atomic_load_n(&modm_dynmodules, __ATOMIC_ACQUIRE);
-    while (record && (address < record->base || address - record->base >= record->size)) record = record->next;
+    while (record && (address < record->base ||
+        address - record->base >= __atomic_load_n(&record->size, __ATOMIC_RELAXED))) {
+        record = record->next;
+    }
     if (!record) return NGS_NOT_FOUND;
 
     *out_symbol = (modm_symbol_t){ .module = record->name, .offset = address - record->base };
 
     const char *name;
     uintptr_t offset;
-    if (record->has_image && elf_image_find_symbol(&record->image, address, &name, &offset) == NGS_OK) {
+    auto link_address = address - record->base + record->image.vmin;
+    if (record->has_image && elf_image_find_symbol(&record->image, link_address, &name, &offset) == NGS_OK) {
         out_symbol->name   = name;
         out_symbol->offset = offset;
     }
@@ -187,14 +193,26 @@ ngstatus_t modm_load(const void *image, size_t size) {
         &record_phys)) != NGS_OK) {
         return status;
     }
-    _Defer { if (!keep_record) pmm_free_bytes(record_phys, sizeof(modm_dynmodule_t)); }
+    defer { if (!keep_record) pmm_free_bytes(record_phys, sizeof(modm_dynmodule_t)); }
+
+    // The caller may free its file, so symbols are looked up in a copy.
+    auto file_pages = PMM_BYTES_TO_PAGES(size);
+    void *file_phys;
+    if ((status = pmm_alloc_pages(file_pages, &file_phys)) != NGS_OK) return status;
+    defer { if (!keep_record) pmm_free_pages(file_phys, file_pages); }
+
+    auto file_copy = hhdmptr(file_phys);
+    memcpy(file_copy, image, size);
+
+    elf_image_t kept_img;
+    if ((status = elf_image_open(file_copy, size, &kept_img)) != NGS_OK) return status;
 
     void *phys;
     if ((status = pmm_alloc_pages(img.span / PAGE_SIZE_4K, 
         &phys)) != NGS_OK) {
         return status;
     }
-    _Defer { if (!keep_memory) pmm_free_pages(phys, img.span / PAGE_SIZE_4K); }
+    defer { if (!keep_memory) pmm_free_pages(phys, img.span / PAGE_SIZE_4K); }
 
     void *virt;
     if ((status = vaa_alloc(vaa_kernel_ctx, 
@@ -202,7 +220,7 @@ ngstatus_t modm_load(const void *image, size_t size) {
         &virt)) != NGS_OK) {
         return status;
     }
-    _Defer { if (!keep_memory) vaa_free(vaa_kernel_ctx, virt, img.span); }
+    defer { if (!keep_memory) vaa_free(vaa_kernel_ctx, virt, img.span); }
 
     // Everything is written through the HHDM, so the final mappings can be
     // created with their final permissions right away.
@@ -219,7 +237,7 @@ ngstatus_t modm_load(const void *image, size_t size) {
 
     auto module = (const ng_module_t *)((uintptr_t)virt - img.vmin + desc_addr);
 
-    _Defer { if (!keep_memory) mmu_unmap_region(pm_kernel, (uintptr_t)virt, img.span); }
+    defer { if (!keep_memory) mmu_unmap_region(pm_kernel, (uintptr_t)virt, img.span); }
 
     modm_mapctx_t map = { .phys = (uintptr_t)phys, .virt = (uintptr_t)virt };
     if ((status = elf_image_foreach_segment(&img, modm_map_segment, &map)) != NGS_OK) {
@@ -234,28 +252,37 @@ ngstatus_t modm_load(const void *image, size_t size) {
         return NGS_EXEC_INVALID_FMT;
     }
 
-    if ((status = module->init()) != NGS_OK) {
-        klerrr("Failed to initialize module %s: %s", name, ngstatus_string(status));
-        if (module->dispose) module->dispose();
-        return status;
-    }
-
-    keep_memory = true;
-
     modm_dynmodule_t *record = hhdmptr(record_phys);
     *record = (modm_dynmodule_t){
-        .name   = name,
-        .module = module,
-        .base   = (uintptr_t)virt,
-        .size   = img.span,
+        .module    = module,
+        .base      = (uintptr_t)virt,
+        .size      = img.span,
+        .has_image = true,
+        .image     = kept_img
     };
-    keep_record = true;
 
+    auto name_length = strlen(name);
+    if (name_length >= sizeof(record->name)) name_length = sizeof(record->name) - 1;
+    memcpy(record->name, name, name_length);
+
+    // Published before init, so that a backtrace from inside init can name the module.
+    keep_record = true;
     {
         scoped_spinlock_irqsr(&modm_dynmodules_lock);
         record->next = modm_dynmodules;
         __atomic_store_n(&modm_dynmodules, record, __ATOMIC_RELEASE);
     }
+
+    if ((status = module->init()) != NGS_OK) {
+        klerrr("Failed to initialize module %s: %s", name, ngstatus_string(status));
+        if (module->dispose) module->dispose();
+
+        // A backtrace may still be reading the record and its file copy, so only the module's memory is freed.
+        __atomic_store_n(&record->size, 0, __ATOMIC_RELEASE);
+        return status;
+    }
+
+    keep_memory = true;
 
     klinfo("Loaded module %s at %p", name, virt);
     return NGS_OK;
