@@ -56,6 +56,10 @@ A collection of specs. Mainly used for AI agents, but you can use it to have res
 - Virtual I/O Device (VIRTIO) Specification 1.4: [https://docs.oasis-open.org/virtio/virtio/v1.4/virtio-v1.4.html](https://docs.oasis-open.org/virtio/virtio/v1.4/virtio-v1.4.html)
 - NVM Express Base Specification: [https://nvmexpress.org/specification/nvm-express-base-specification/](https://nvmexpress.org/specification/nvm-express-base-specification/)
 
+## File Systems
+
+- Vnodes: An Architecture for Multiple File System Types in Sun UNIX (S. R. Kleiman): [https://www.cs.fsu.edu/~awang/courses/cop5611_s2022/vnode.pdf](https://www.cs.fsu.edu/~awang/courses/cop5611_s2022/vnode.pdf)
+
 ## Fonts & Terminal
 
 - PC Screen Font (OSDev Wiki): https://osdev.wiki/PC_Screen_Font
