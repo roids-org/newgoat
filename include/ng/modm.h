@@ -30,9 +30,6 @@ typedef struct modm_boot_file {
     const char *path;
 } modm_boot_file_t;
 
-ngstatus_t         modm_init_kernel();
-const elf_image_t *modm_kernel_image();
-
 // Safe to call from anywhere, including while the kernel is aborting.
 ngstatus_t modm_find_symbol(uintptr_t address, modm_symbol_t *out_symbol);
 

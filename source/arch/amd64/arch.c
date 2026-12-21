@@ -3,7 +3,7 @@
 #include <ng/arch/amd64/apic.h>
 #include <ng/mm/baseops.h>
 #include <ng/log.h>
-#include <ng/modm.h>
+#include <ng/kimage.h>
 #include <stdint.h>
 
 #define KLOG_COMPONENT "k/arch/main"
@@ -70,13 +70,10 @@ void arch_backtrace_from_ctx(arch_context_t *ctx, loglevel_t lvl, const char *cm
         uintptr_t ra = frame[1];
 
         // A call that never returns leaves ra just past its function, so the call instruction itself is looked up.
-        modm_symbol_t symbol;
-        auto found = modm_find_symbol(ra - 1, &symbol) == NGS_OK;
-        if (found) symbol.offset++;
-
-        if (!found) klog(lvl, cmp, "#%u %p", index, (void *)ra);
-        else if (symbol.name) klog(lvl, cmp, "#%u %s!%s+0x%llx (%p)", index, symbol.module, symbol.name, symbol.offset, (void *)ra);
-        else klog(lvl, cmp, "#%u %s+0x%llx (%p)", index, symbol.module, symbol.offset, (void *)ra);
+        const char *name;
+        uintptr_t offset;
+        if (kimage_find_symbol(ra - 1, &name, &offset) == NGS_OK) klog(lvl, cmp, "#%u %s+0x%llx (%p)", index, name, offset + 1, (void *)ra);
+        else klog(lvl, cmp, "#%u %p", index, (void *)ra);
 
         if (previous <= address || previous - address > MAX_BACKTRACE_DISTANCE ||
             previous % _Alignof(uintptr_t)) {
