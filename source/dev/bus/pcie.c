@@ -8,7 +8,6 @@
 #include <ng/mm/mmu.h>
 #include <ng/mm/pmm.h>
 #include <ng/mm/vaa.h>
-#include <ng/modm.h>
 #include <ng/sec/rng.h>
 #include <ng/status.h>
 #include <printf.h>
@@ -310,7 +309,7 @@ static ngstatus_t pcie_add_segment(const acpi_mcfg_entry_t *entry) {
     return devm_register_bus(&pbus->base, nullptr);
 }
 
-static ngstatus_t pcie_init() {
+ngstatus_t pcie_init() {
     const acpi_sdt_header_t *header;
     auto status = acpi_get_table("MCFG", &header);
     if (status != NGS_OK) return status;
@@ -326,19 +325,3 @@ static ngstatus_t pcie_init() {
 
     return NGS_OK;
 }
-
-static const ng_module_t pcie_module = {
-    .name = "pcie",
-    .init = pcie_init,
-};
-
-NG_MODULE_BUILTIN(pcie_module);
-
-NG_EXPORT(pcie_cfg_read8);
-NG_EXPORT(pcie_cfg_read16);
-NG_EXPORT(pcie_cfg_read32);
-NG_EXPORT(pcie_cfg_write16);
-NG_EXPORT(pcie_cfg_write32);
-NG_EXPORT(pcie_find_capability);
-NG_EXPORT(pcie_enable);
-NG_EXPORT(pcie_map_bar_range);

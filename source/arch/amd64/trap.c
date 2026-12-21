@@ -2,8 +2,6 @@
 #include <ng/arch.h>
 #include <ng/abort.h>
 #include <ng/log.h>
-#include <ng/proc.h>
-#include <ng/sched.h>
 #include <ng/sync/spinlock.h>
 #include <ng/trap.h>
 #include <printf.h>
@@ -81,11 +79,9 @@ void trap(arch_context_t *regs) {
 
     if (regs->intno < 256 && trap_handlers[regs->intno]) {
         trap_handlers[regs->intno](regs);
-        if (regs->intno >= 0x20) sched_trap_exit();
         return;
     }
 
-    if (regs->intno < 0x20 && (regs->cs & 3)) process_crash(trap_exception_names[regs->intno], regs->rip);
     if (regs->intno < 0x20) kabort_with_ctx(regs, "HART exception in kernel mode");
 
     // Without an EOI, the LAPIC would block every interrupt at this priority or lower.

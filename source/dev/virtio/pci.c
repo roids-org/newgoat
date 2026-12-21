@@ -4,7 +4,6 @@
 #include <ng/log.h>
 #include <ng/mm/baseops.h>
 #include <ng/mm/pmm.h>
-#include <ng/modm.h>
 #include <ng/status.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -249,11 +248,3 @@ ngstatus_t virtq_poll(virtq_t *queue, uint16_t *head, uint32_t *len) {
     if (len)  *len  = elem.len;
     return NGS_OK;
 }
-
-NG_EXPORT(virtio_pci_init);
-NG_EXPORT(virtio_pci_negotiate);
-NG_EXPORT(virtio_pci_setup_queue);
-NG_EXPORT(virtio_pci_driver_ok);
-NG_EXPORT(virtio_pci_fail);
-NG_EXPORT(virtq_submit);
-NG_EXPORT(virtq_poll);

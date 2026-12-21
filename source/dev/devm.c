@@ -1,7 +1,6 @@
 #include <ng/dev/bus.h>
 #include <ng/dev/devm.h>
 #include <ng/log.h>
-#include <ng/modm.h>
 #include <ng/status.h>
 #include <ng/sync/spinlock.h>
 
@@ -37,6 +36,3 @@ void devm_find_buses(bus_busclass_t class, devm_bus_cb_t cb, void *ctx) {
         if (bus->class == class) cb(bus, ctx);
     }
 }
-
-NG_EXPORT(devm_register_bus);
-NG_EXPORT(devm_find_buses);

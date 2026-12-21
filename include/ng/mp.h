@@ -1,6 +1,5 @@
 #pragma once
 
-#include <ng/sched.h>
 #include <ng/status.h>
 #include <ng/time.h>
 #include <stdbool.h>
@@ -8,17 +7,14 @@
 #include <stdint.h>
 
 typedef struct mp_hart {
-    // These three must stay first, in this order: the architecture's entry code reaches them at fixed offsets.
+    // Must stay first: the architecture reaches it at a fixed offset.
     struct mp_hart *self;
-    uintptr_t       kernel_stack;
-    uintptr_t       user_stack;
 
     uint32_t id;
     uint32_t hwid;
 
     void *prv_data;
     time_hart_t time;
-    sched_hart_t sched;
 
     struct mp_hart *next;
 } mp_hart_t;

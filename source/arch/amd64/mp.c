@@ -7,9 +7,7 @@
 #include <ng/mm/mmu.h>
 #include <ng/mm/pmm.h>
 #include <ng/mp.h>
-#include <ng/sched.h>
 #include <ng/status.h>
-#include <ng/syscall.h>
 #include <ng/time.h>
 #include <ng/trap.h>
 #include <stdatomic.h>
@@ -59,16 +57,11 @@ atomic_uint_fast64_t counter = 0;
     
 after_lapic_dependent_stuff:
     klinfo("HART %u is now online.", hart->id);
-    
-    status = arch_syscall_init_current_hart();
-    if (status != NGS_OK) 
-        klwarn("Couldn't initialize syscalls for HART %u: %s", 
-            hart->id, 
-            ngstatus_string(status));
 
     atomic_fetch_add(&counter, 1);
 
-    sched_run_idle();
+    trap_enable();
+    for (;;) hlt();
 }
 
 ngstatus_t mp_arch_finish_register(mp_hart_t *hart) {

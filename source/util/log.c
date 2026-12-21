@@ -1,6 +1,5 @@
 #include <ng/abort.h>
 #include <ng/log.h>
-#include <ng/modm.h>
 #include <ng/sync/spinlock.h>
 #include <printf.h>
 #include <stdarg.h>
@@ -45,5 +44,3 @@ void klog(loglevel_t level, const char *component, const char *msg, ...) {
     vklog(level, component, msg, v);
     va_end(v);
 }
-
-NG_EXPORT(klog);
