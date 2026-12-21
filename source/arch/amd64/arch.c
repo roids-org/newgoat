@@ -70,8 +70,12 @@ void arch_backtrace(loglevel_t lvl, const char *cmp) {
         uintptr_t previous = frame[0];
         uintptr_t ra = frame[1];
 
+        // A call that never returns leaves ra just past its function, so the call instruction itself is looked up.
         modm_symbol_t symbol;
-        if (modm_find_symbol(ra, &symbol) != NGS_OK) klog(lvl, cmp, "#%u %p", index, (void *)ra);
+        auto found = modm_find_symbol(ra - 1, &symbol) == NGS_OK;
+        if (found) symbol.offset++;
+
+        if (!found) klog(lvl, cmp, "#%u %p", index, (void *)ra);
         else if (symbol.name) klog(lvl, cmp, "#%u %s!%s+0x%llx (%p)", index, symbol.module, symbol.name, symbol.offset, (void *)ra);
         else klog(lvl, cmp, "#%u %s+0x%llx (%p)", index, symbol.module, symbol.offset, (void *)ra);
 
