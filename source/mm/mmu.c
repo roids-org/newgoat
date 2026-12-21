@@ -1,14 +1,30 @@
-#include <ng/kem.h>
+#include <limine.h>
+#include <ng/exec/elf.h>
 #include <ng/mm/mmu.h>
 #include <ng/mm/baseops.h>
 #include <ng/mm/pmm.h>
 #include <ng/abort.h>
 #include <ng/log.h>
+#include <ng/modm.h>
 #include <ng/status.h>
 
 #define KLOG_COMPONENT "k/mm/mmu"
 
+typedef struct {
+    uintptr_t vbase;
+    uintptr_t pbase;
+} mmu_kernel_map_t;
+
 pagemap_t *pm_kernel;
+
+[[gnu::used, gnu::section(".limine_requests")]]
+static volatile struct limine_executable_address_request executable_address_request = {
+    .id = LIMINE_EXECUTABLE_ADDRESS_REQUEST_ID,
+    .revision = 0,
+};
+
+static uintptr_t kernel_vbase;
+static uintptr_t kernel_pbase;
 
 ngstatus_t mmu_pm_new(pagemap_t **out_pm) {
     if (!out_pm) return NGS_INVALID_PARAMETER;
@@ -44,27 +60,27 @@ ngstatus_t mmu_pm_activate(pagemap_t *pm) {
     return mmu_pm_arch_activate(pm);
 }
 
+static ngstatus_t mmu_map_kernel_segment(size_t offset, size_t size, mmap_prot_t prot, void *ctx) {
+    mmu_kernel_map_t *map = ctx;
+    return mmu_map_region(pm_kernel, map->vbase + offset, map->pbase + offset, prot, cache_default, size);
+}
+
 ngstatus_t mmu_init() {
     ngstatus_t status;
     if ((status = mmu_pm_new(&pm_kernel)) != NGS_OK) return status;
 
-    size_t segment_count = kem_load_segment_count();
-    if (!segment_count) return NGS_NOT_FOUND;
+    auto kernel = modm_kernel_image();
+    auto address = executable_address_request.response;
+    if (!kernel || !address) return NGS_NOT_INITIALIZED;
 
-    for (size_t i = 0; i < segment_count; i++) {
-        kem_load_segment_t segment;
-        status = kem_get_load_segment(i, &segment);
-        if (status != NGS_OK) return status;
+    kernel_vbase = address->virtual_base;
+    kernel_pbase = address->physical_base;
 
-        status = mmu_map_region(pm_kernel, 
-            segment.virtual_base, 
-            segment.physical_base,
-            segment.prot, 
-            cache_default, 
-            segment.memory_size);
-
-        if (status != NGS_OK) return status;
-    }
+    mmu_kernel_map_t map = {
+        .vbase = kernel->vmin,
+        .pbase = kernel_pbase + (kernel->vmin - kernel_vbase),
+    };
+    if ((status = elf_image_foreach_segment(kernel, mmu_map_kernel_segment, &map)) != NGS_OK) return status;
 
     if ((status = pmm_map_hhdm(pm_kernel)) != NGS_OK) return status;
 

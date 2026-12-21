@@ -4,7 +4,6 @@
 #include <ng/date.h>
 #include <ng/dev/acpi.h>
 #include <ng/dev/vt/vt.h>
-#include <ng/kem.h>
 #include <ng/log.h>
 #include <ng/mm/pmm.h>
 #include <ng/mm.h>
@@ -56,7 +55,7 @@ void kmain() {
     
     klinfo("Newgoat 0.0-milestone4. Copyright (C) Roids contributors :)");
 
-    KINIT("KEM", kem_init());
+    KINIT("kernel module", modm_init_kernel());
     KINIT("memory management", mm_init());
     KINIT("ACPI", acpi_init());
     KINIT("interrupt controller", arch_irq_init());

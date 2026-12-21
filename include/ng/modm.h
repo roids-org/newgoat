@@ -1,7 +1,9 @@
 #pragma once
 
+#include <ng/exec/elf.h>
 #include <ng/status.h>
 #include <stddef.h>
+#include <stdint.h>
 
 typedef struct ng_module {
     const char *name;
@@ -15,11 +17,24 @@ typedef struct ng_export {
     const void *address;
 } ng_export_t;
 
+// name is nullptr when the module's symbols aren't known: offset is then from the module's base.
+typedef struct modm_symbol {
+    const char *module;
+    const char *name;
+    uintptr_t   offset;
+} modm_symbol_t;
+
 typedef struct modm_boot_file {
     const void *address;
     size_t      size;
     const char *path;
 } modm_boot_file_t;
+
+ngstatus_t         modm_init_kernel();
+const elf_image_t *modm_kernel_image();
+
+// Safe to call from anywhere, including while the kernel is aborting.
+ngstatus_t modm_find_symbol(uintptr_t address, modm_symbol_t *out_symbol);
 
 void modm_init_allbuiltin();
 

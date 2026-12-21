@@ -17,9 +17,14 @@
 
 typedef struct modm_dynmodule {
     struct modm_dynmodule *next;
+    const char            *name;
     const ng_module_t     *module;
     uintptr_t              base;
     size_t                 size;
+
+    // Only the kernel's file is kept, so only its symbols are known.
+    elf_image_t            image;
+    bool                   has_image;
 } modm_dynmodule_t;
 
 typedef struct {
@@ -39,8 +44,62 @@ static volatile struct limine_module_request module_request = {
     .revision = 0,
 };
 
+[[gnu::used, gnu::section(".limine_requests")]]
+static volatile struct limine_executable_file_request executable_file_request = {
+    .id = LIMINE_EXECUTABLE_FILE_REQUEST_ID,
+    .revision = 0,
+};
+
+static modm_dynmodule_t  modm_kernel = { .name = "newgoat" };
 static modm_dynmodule_t *modm_dynmodules;
 static spinlock_t        modm_dynmodules_lock = SPINLOCK_INIT;
+
+ngstatus_t modm_init_kernel() {
+    if (modm_kernel.has_image) return NGS_OK;
+
+    auto response = executable_file_request.response;
+    if (!response || !response->executable_file) return NGS_EXPECTATION_FAILED;
+
+    auto file = response->executable_file;
+
+    exec_ftype type;
+    auto status = elf_gettype(file->address, file->size, &type);
+    if (status != NGS_OK) return status;
+    if (type != EXEC_KERNEL) return NGS_EXEC_UNSUPPORTED_FMT;
+
+    if ((status = elf_image_open(file->address, file->size, &modm_kernel.image)) != NGS_OK) return status;
+
+    modm_kernel.base      = modm_kernel.image.vmin;
+    modm_kernel.size      = modm_kernel.image.span;
+    modm_kernel.has_image = true;
+
+    __atomic_store_n(&modm_dynmodules, &modm_kernel, __ATOMIC_RELEASE);
+    return NGS_OK;
+}
+
+const elf_image_t *modm_kernel_image() {
+    return modm_kernel.has_image ? &modm_kernel.image : nullptr;
+}
+
+ngstatus_t modm_find_symbol(uintptr_t address, modm_symbol_t *out_symbol) {
+    if (!out_symbol) return NGS_INVALID_PARAMETER;
+
+    // Records are only ever added, and each one is complete before it's published, so no lock is needed.
+    auto record = __atomic_load_n(&modm_dynmodules, __ATOMIC_ACQUIRE);
+    while (record && (address < record->base || address - record->base >= record->size)) record = record->next;
+    if (!record) return NGS_NOT_FOUND;
+
+    *out_symbol = (modm_symbol_t){ .module = record->name, .offset = address - record->base };
+
+    const char *name;
+    uintptr_t offset;
+    if (record->has_image && elf_image_find_symbol(&record->image, address, &name, &offset) == NGS_OK) {
+        out_symbol->name   = name;
+        out_symbol->offset = offset;
+    }
+
+    return NGS_OK;
+}
 
 void modm_init_allbuiltin() {
     for (const ng_module_t **module = __ng_modules_start;
@@ -184,15 +243,18 @@ ngstatus_t modm_load(const void *image, size_t size) {
     keep_memory = true;
 
     modm_dynmodule_t *record = hhdmptr(record_phys);
-    record->module = module;
-    record->base   = (uintptr_t)virt;
-    record->size   = img.span;
-    keep_record    = true;
+    *record = (modm_dynmodule_t){
+        .name   = name,
+        .module = module,
+        .base   = (uintptr_t)virt,
+        .size   = img.span,
+    };
+    keep_record = true;
 
     {
         scoped_spinlock_irqsr(&modm_dynmodules_lock);
         record->next = modm_dynmodules;
-        modm_dynmodules = record;
+        __atomic_store_n(&modm_dynmodules, record, __ATOMIC_RELEASE);
     }
 
     klinfo("Loaded module %s at %p", name, virt);

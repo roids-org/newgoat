@@ -1,9 +1,9 @@
 #include "amd64.h"
 #include <ng/arch.h>
 #include <ng/arch/amd64/apic.h>
-#include <ng/kem.h>
 #include <ng/mm/baseops.h>
 #include <ng/log.h>
+#include <ng/modm.h>
 #include <stdint.h>
 
 #define KLOG_COMPONENT "k/arch/main"
@@ -70,9 +70,10 @@ void arch_backtrace(loglevel_t lvl, const char *cmp) {
         uintptr_t previous = frame[0];
         uintptr_t ra = frame[1];
 
-        kem_symbol_t symbol;
-        if (kem_get_symbol(ra, &symbol) == NGS_OK) klog(lvl, cmp, "#%u %s+0x%llx(%p)", index, symbol.name, symbol.offset, (void *)ra);
-        else klog(lvl, cmp, "#%u %p", index, (void *)ra);
+        modm_symbol_t symbol;
+        if (modm_find_symbol(ra, &symbol) != NGS_OK) klog(lvl, cmp, "#%u %p", index, (void *)ra);
+        else if (symbol.name) klog(lvl, cmp, "#%u %s!%s+0x%llx (%p)", index, symbol.module, symbol.name, symbol.offset, (void *)ra);
+        else klog(lvl, cmp, "#%u %s+0x%llx (%p)", index, symbol.module, symbol.offset, (void *)ra);
 
         if (previous <= address || previous - address > MAX_BACKTRACE_DISTANCE ||
             previous % _Alignof(uintptr_t)) {
