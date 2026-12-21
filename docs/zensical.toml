@@ -27,6 +27,7 @@ nav = [
       { "Writing an EBL" = "guides/writing-an-ebl.md" }
     ]},
     { "Drivers" = "drivers.md" },
+    { "Module Manager" = "module-manager.md" },
   ]},
   { "Miscellaneous" = [
     { "Technical Documentation Library" = "td-library.md" },
