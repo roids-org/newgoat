@@ -58,5 +58,8 @@ static void kabort_print_reason(const char *reason, va_list args) {
 
     arch_context_print(LL_CRITICAL, KLOG_COMPONENT, ctx);
 
+    klcrit("Backtrace:");
+    arch_backtrace(LL_CRITICAL, KLOG_COMPONENT);
+
     kabort_halt();
 }
