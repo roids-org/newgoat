@@ -37,9 +37,10 @@ static const ngmodule_desc_t module_kernel_desc = {
 };
 
 ngmodule_t  module_kernel;
-bool        module_kernel_ready;
 ngmodule_t *module_tail;
 spinlock_t  module_lock = SPINLOCK_INIT;
+
+static bool module_kernel_ready;
 
 const ngmodule_t *module_get_kernel() {
     if (module_kernel_ready) return &module_kernel;
@@ -48,29 +49,26 @@ const ngmodule_t *module_get_kernel() {
     auto address_response = executable_address_request.response;
 
     if (!file_response || !file_response->executable_file ||
-            !address_response) {
+        !address_response) {
         return nullptr;
     }
 
     auto file = file_response->executable_file;
 
     exec_ftype type;
-    if (elf_gettype(file->address,
-            file->size,
-            &type) != NGS_OK
-        || type != EXEC_KERNEL) return nullptr;
+    auto status = elf_gettype(file->address, file->size, &type);
+    if (status != NGS_OK || type != EXEC_KERNEL) return nullptr;
 
     auto module = &module_kernel;
-    if (elf_image_open(file->address, file->size, &module->image) != NGS_OK) {
-        return nullptr;
-    }
+    status = elf_image_open(file->address, file->size, &module->image);
+    if (status != NGS_OK) return nullptr;
 
     module->desc   = &module_kernel_desc;
     module->type   = NGMODULE_KERNEL;
     module->status = NGMODULE_ONLINE;
     module->vbase  = module->image.vmin;
-    module->pbase = address_response->physical_base +
-                    (module->image.vmin - address_response->virtual_base);
+    module->pbase  = address_response->physical_base +
+                     (module->image.vmin - address_response->virtual_base);
     module->span   = module->image.span;
 
     module_kernel_ready = true;
@@ -78,18 +76,14 @@ const ngmodule_t *module_get_kernel() {
 }
 
 ngmodule_t *module_find_locked(const char *name) {
-    for (auto module = &module_kernel; module;
-        module = module->next) {
-
+    for (auto module = &module_kernel; module; module = module->next) {
         if (!strcmp(module->desc->name, name)) return module;
     }
 
     return nullptr;
 }
 
-bool module_depends_on(const ngmodule_desc_t *desc,
-    const char *name) {
-
+static bool module_depends_on(const ngmodule_desc_t *desc, const char *name) {
     for (uint32_t i = 0; i < desc->dependency_count; i++) {
         if (!strcmp(desc->dependencies[i], name)) return true;
     }
@@ -132,6 +126,14 @@ void module_insert_locked(ngmodule_t *module) {
     module_tail = module;
 }
 
+static bool module_has_dependents_locked(const ngmodule_t *module) {
+    for (auto other = &module_kernel; other; other = other->next) {
+        if (module_depends_on(other->desc, module->desc->name)) return true;
+    }
+
+    return false;
+}
+
 static void module_unlink_locked(ngmodule_t *module) {
     auto previous = &module_kernel;
     while (previous->next != module) previous = previous->next;
@@ -162,7 +164,7 @@ ngstatus_t module_start(ngmodule_t *module) {
     if (status != NGS_OK) {
         klerrr("Module %s failed to initialize: %s", module->desc->name,
                ngstatus_string(status));
-        return NGS_FAILURE;
+        return status;
     }
 
     klverb("Module %s is online", module->desc->name);
@@ -196,11 +198,7 @@ ngstatus_t module_dispose(ngmodule_t *module) {
 
         // Whatever its status, a dependent has already been relocated against
         // this module's addresses.
-        for (auto other = &module_kernel; other; other = other->next) {
-            if (module_depends_on(other->desc, module->desc->name)) {
-                return NGS_UNSUPPORTED;
-            }
-        }
+        if (module_has_dependents_locked(module)) return NGS_UNSUPPORTED;
 
         ran = module->status != NGMODULE_NOT_INITIALIZED;
         if (ran) module->status = NGMODULE_DISPOSING;

@@ -20,9 +20,12 @@ static ngstatus_t module_register_builtin(const ngmodule_desc_t *desc,
     auto status = module_check_desc(desc);
     if (status != NGS_OK) return status;
 
+    auto keep = false;
+
     void *physical;
     status = pmm_alloc_bytes(sizeof(ngmodule_t), &physical);
     if (status != NGS_OK) return status;
+    defer { if (!keep) pmm_free_bytes(physical, sizeof(ngmodule_t)); }
 
     ngmodule_t *module = hhdmptr(physical);
     *module = module_kernel;
@@ -33,25 +36,55 @@ static ngstatus_t module_register_builtin(const ngmodule_desc_t *desc,
     {
         scoped_spinlock_irqsr(&module_lock);
         status = module_check_deps_locked(desc);
-        if (status == NGS_OK) module_insert_locked(module);
+        if (status != NGS_OK) return status;
+
+        module_insert_locked(module);
     }
 
-    if (status != NGS_OK) {
-        pmm_free_bytes(physical, sizeof(ngmodule_t));
-        return status;
-    }
-
+    keep = true;
     *out = module;
     return NGS_OK;
 }
 
-static const char *module_boot_name(size_t index, size_t builtin_count) {
+// Boot modules are numbered with the built-in ones first, then Limine's files.
+static size_t module_builtin_count() {
+    return __ng_builtin_modules_end - __ng_builtin_modules_start;
+}
+
+static const char *module_boot_name(size_t index) {
+    auto builtin_count = module_builtin_count();
     if (index < builtin_count) return __ng_builtin_modules_start[index]->name;
 
     limine_boot_file_t file;
-    return limine_boot_file(index - builtin_count, &file) == NGS_OK
-               ? file.path
-               : "(unknown)";
+    auto status = limine_boot_file(index - builtin_count, &file);
+    return status == NGS_OK ? file.path : "(unknown)";
+}
+
+// Other files, such as ramdisks, are for whoever asks for them with
+// limine_boot_file().
+static bool module_boot_is_module(size_t index) {
+    auto builtin_count = module_builtin_count();
+    if (index < builtin_count) return true;
+
+    limine_boot_file_t file;
+    auto status = limine_boot_file(index - builtin_count, &file);
+    if (status != NGS_OK) return false;
+
+    status = elf_validate((void *)file.address, file.size);
+    return status != NGS_EXEC_NOT_MATCHING;
+}
+
+static ngstatus_t module_boot_load(size_t index, ngmodule_t **out) {
+    auto builtin_count = module_builtin_count();
+    if (index < builtin_count) {
+        return module_register_builtin(__ng_builtin_modules_start[index], out);
+    }
+
+    limine_boot_file_t file;
+    auto status = limine_boot_file(index - builtin_count, &file);
+    if (status != NGS_OK) return status;
+
+    return module_load(file.address, file.size, out);
 }
 
 static void module_start_or_dispose(ngmodule_t *module) {
@@ -64,13 +97,34 @@ static void module_start_or_dispose(ngmodule_t *module) {
     }
 }
 
+// Returns whether any pending module was loaded or given up on.
+static bool module_boot_round(bool *pending, size_t total) {
+    auto progress = false;
+
+    for (size_t i = 0; i < total; i++) {
+        if (!pending[i]) continue;
+
+        ngmodule_t *module;
+        auto status = module_boot_load(i, &module);
+        if (status == NGS_DEPENDENCIES_UNMET) continue;
+
+        pending[i] = false;
+        progress   = true;
+
+        if (status == NGS_OK) module_start_or_dispose(module);
+        else {
+            klerrr("Couldn't load module %s: %s", module_boot_name(i),
+                   ngstatus_string(status));
+        }
+    }
+
+    return progress;
+}
+
 // Modules come in no particular order, so the pending ones are retried until a
 // round makes no progress.
 ngstatus_t module_start_boot_modules() {
-    size_t builtin_count = __ng_builtin_modules_end -
-                           __ng_builtin_modules_start;
-    size_t boot_count    = limine_boot_file_count();
-    size_t total         = builtin_count + boot_count;
+    auto total = module_builtin_count() + limine_boot_file_count();
     if (!total) return NGS_OK;
 
     void *pending_phys;
@@ -79,54 +133,15 @@ ngstatus_t module_start_boot_modules() {
     defer { pmm_free_bytes(pending_phys, total * sizeof(bool)); }
 
     bool *pending = hhdmptr(pending_phys);
+    for (size_t i = 0; i < total; i++) pending[i] = module_boot_is_module(i);
 
-    // Other files, such as ramdisks, are for whoever asks for them with
-    // limine_boot_file().
-    for (size_t i = 0; i < total; i++) {
-        limine_boot_file_t file;
-        pending[i] = i < builtin_count ||
-                     (limine_boot_file(i - builtin_count, &file) == NGS_OK &&
-                      elf_validate((void *)file.address, file.size) !=
-                          NGS_EXEC_NOT_MATCHING);
-    }
-
-    for (auto progress = true; progress;) {
-        progress = false;
-
-        for (size_t i = 0; i < total; i++) {
-            if (!pending[i]) continue;
-
-            ngmodule_t *module;
-            if (i < builtin_count) {
-                status = module_register_builtin(__ng_builtin_modules_start[i],
-                                                 &module);
-            } else {
-                limine_boot_file_t file;
-                status = limine_boot_file(i - builtin_count, &file);
-                if (status == NGS_OK) {
-                    status = module_load(file.address, file.size, &module);
-                }
-            }
-
-            if (status == NGS_DEPENDENCIES_UNMET) continue;
-
-            pending[i] = false;
-            progress   = true;
-
-            if (status != NGS_OK) {
-                klerrr("Couldn't load module %s: %s",
-                    module_boot_name(i, builtin_count),
-                    ngstatus_string(status));
-            } else module_start_or_dispose(module);
-        }
-    }
+    while (module_boot_round(pending, total));
 
     for (size_t i = 0; i < total; i++) {
-        if (pending[i]) {
-            klerrr("Couldn't load module %s: %s",
-                module_boot_name(i, builtin_count),
-                ngstatus_string(NGS_DEPENDENCIES_UNMET));
-        }
+        if (!pending[i]) continue;
+
+        klerrr("Couldn't load module %s: %s", module_boot_name(i),
+               ngstatus_string(NGS_DEPENDENCIES_UNMET));
     }
 
     return NGS_OK;

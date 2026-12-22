@@ -21,6 +21,14 @@ typedef struct {
     uintptr_t virt;
 } module_mapctx_t;
 
+// What a module's file says about it. Addresses are link-time ones.
+typedef struct {
+    elf_image_t image;
+    uintptr_t   desc_address;
+    uintptr_t   exports_address;
+    size_t      export_count;
+} module_file_t;
+
 extern const ng_export_t __ng_exports_start[];
 extern const ng_export_t __ng_exports_end[];
 
@@ -49,14 +57,14 @@ static ngstatus_t module_resolve(const char *name, void *ctx, uint64_t *out) {
     for (uint32_t i = 0; i < desc->dependency_count; i++) {
         auto dependency = module_find_locked(desc->dependencies[i]);
 
-        auto found =
-            dependency->type == NGMODULE_DYNAMIC
-                ? module_find_export(dependency->exports,
-                                     dependency->export_count, name, out)
-                : module_find_export(__ng_exports_start,
-                                     __ng_exports_end - __ng_exports_start,
-                                     name, out);
-        if (found) return NGS_OK;
+        const ng_export_t *exports = __ng_exports_start;
+        size_t count = __ng_exports_end - __ng_exports_start;
+        if (dependency->type == NGMODULE_DYNAMIC) {
+            exports = dependency->exports;
+            count   = dependency->export_count;
+        }
+
+        if (module_find_export(exports, count, name, out)) return NGS_OK;
     }
 
     klerrr("Module %s imports unknown symbol '%s'", desc->name, name);
@@ -64,57 +72,46 @@ static ngstatus_t module_resolve(const char *name, void *ctx, uint64_t *out) {
 }
 
 static ngstatus_t module_map_segment(size_t offset, size_t size,
-    mmap_prot_t prot, void *ctx) {
-
+                                     mmap_prot_t prot, void *ctx) {
     module_mapctx_t *map = ctx;
-    return mmu_map_region(pm_kernel,
-        map->virt + offset,
-        map->phys + offset,
-        prot, cache_default,
-        size);
+    return mmu_map_region(pm_kernel, map->virt + offset, map->phys + offset,
+                          prot, cache_default, size);
 }
 
-static bool module_in_image(uintptr_t virt, size_t span,
-    uintptr_t address, size_t size) {
-
-    return address >= virt
-        && address - virt <= span
-        && size <= span - (address - virt);
+static bool module_in_image(uintptr_t virt, size_t span, uintptr_t address,
+                            size_t size) {
+    return address >= virt && address - virt <= span &&
+           size <= span - (address - virt);
 }
 
 static bool module_string_in_image(uintptr_t virt, size_t span,
-    const char *string) {
-
+                                   const char *string) {
     auto address = (uintptr_t)string;
-
-    return module_in_image(virt, span, address, 1)
-        && strisvalid(string, span - (address - virt));
+    return module_in_image(virt, span, address, 1) &&
+           strisvalid(string, span - (address - virt));
 }
 
 // A module's pointers are only checked to stay within its image, so that
 // loading it can't fault.
 static ngstatus_t module_check_pointers(const ngmodule_desc_t *desc,
-    uintptr_t virt, size_t span) {
-
-    if (desc->description && !module_string_in_image(
-            virt, span,
-            desc->description)) {
+                                        uintptr_t virt, size_t span) {
+    if (desc->description &&
+        !module_string_in_image(virt, span, desc->description)) {
         return NGS_EXEC_INVALID_FMT;
     }
 
-    if (desc->dependency_count) {
-        auto list = (uintptr_t)desc->dependencies;
-        if (list % alignof(const char *) ||
-            !module_in_image(virt, span, list,
-                             (size_t)desc->dependency_count *
-                                 sizeof(const char *))) {
-            return NGS_EXEC_INVALID_FMT;
-        }
+    if (!desc->dependency_count) return NGS_OK;
 
-        for (uint32_t i = 0; i < desc->dependency_count; i++) {
-            if (!module_string_in_image(virt, span, desc->dependencies[i])) {
-                return NGS_EXEC_INVALID_FMT;
-            }
+    auto list = (uintptr_t)desc->dependencies;
+    auto size = (size_t)desc->dependency_count * sizeof(const char *);
+    if (list % alignof(const char *) ||
+        !module_in_image(virt, span, list, size)) {
+        return NGS_EXEC_INVALID_FMT;
+    }
+
+    for (uint32_t i = 0; i < desc->dependency_count; i++) {
+        if (!module_string_in_image(virt, span, desc->dependencies[i])) {
+            return NGS_EXEC_INVALID_FMT;
         }
     }
 
@@ -132,24 +129,96 @@ static ngstatus_t module_check_segments(const elf_image_t *img) {
     return NGS_OK;
 }
 
-static ngstatus_t module_find_table(const elf_image_t *img,
-    const char *section, size_t entry_size,
-    uintptr_t *out_address, size_t *out_size) {
-
-    auto status = elf_image_find_section(img,
-        section,
-        out_address,
-        out_size);
-
+static ngstatus_t module_find_table(const elf_image_t *img, const char *section,
+                                    size_t entry_size, uintptr_t *out_address,
+                                    size_t *out_size) {
+    uintptr_t address;
+    size_t    size;
+    auto status = elf_image_find_section(img, section, &address, &size);
     if (status != NGS_OK) return status;
 
-    if (*out_address % 8 || *out_size % entry_size) return NGS_EXEC_INVALID_FMT;
-
-    if (!module_in_image(img->vmin, img->span,
-        *out_address, *out_size)) {
+    if (address % 8 || size % entry_size) return NGS_EXEC_INVALID_FMT;
+    if (!module_in_image(img->vmin, img->span, address, size)) {
         return NGS_EXEC_INVALID_FMT;
     }
 
+    *out_address = address;
+    *out_size    = size;
+    return NGS_OK;
+}
+
+static ngstatus_t module_inspect(const uint8_t *base, size_t size,
+                                 module_file_t *out_file) {
+    exec_ftype type;
+    auto status = elf_gettype((void *)base, size, &type);
+    if (status != NGS_OK) return status;
+    if (type != EXEC_KERNEL_MODULE) return NGS_EXEC_UNSUPPORTED_FMT;
+
+    module_file_t file = {};
+    status = elf_image_open(base, size, &file.image);
+    if (status != NGS_OK) return status;
+
+    status = module_check_segments(&file.image);
+    if (status != NGS_OK) return status;
+
+    size_t desc_size;
+    status = module_find_table(&file.image, ".ngmodule_desc",
+                               sizeof(ngmodule_desc_t), &file.desc_address,
+                               &desc_size);
+    if (status == NGS_NOT_FOUND) klerrr("Module has no .ngmodule_desc section");
+    if (status != NGS_OK) return status;
+    if (desc_size != sizeof(ngmodule_desc_t)) return NGS_EXEC_INVALID_FMT;
+
+    // Modules that don't export anything have no such section.
+    size_t exports_size = 0;
+    status = module_find_table(&file.image, ".ng_exports", sizeof(ng_export_t),
+                               &file.exports_address, &exports_size);
+    if (status != NGS_OK && status != NGS_NOT_FOUND) return status;
+    file.export_count = exports_size / sizeof(ng_export_t);
+
+    *out_file = file;
+    return NGS_OK;
+}
+
+// Everything is written through the HHDM, so that the mappings get their final
+// permissions right away.
+static ngstatus_t module_write_image(const ngmodule_t *module,
+                                     elf_resolver_t resolve, void *ctx) {
+    auto hhdm = hhdmptr((void *)module->pbase);
+    auto status = elf_image_load(&module->image, hhdm);
+    if (status != NGS_OK) return status;
+
+    return elf_image_relocate(&module->image, hhdm, module->vbase, resolve,
+                              ctx);
+}
+
+// Only the module's own pointers are filled in, so that its descriptor can be
+// read before its imports are known.
+static ngstatus_t module_map(const ngmodule_t *module) {
+    auto status = module_write_image(module, module_resolve_nothing, nullptr);
+    if (status != NGS_OK) return status;
+
+    module_mapctx_t map = { .phys = module->pbase, .virt = module->vbase };
+    return elf_image_foreach_segment(&module->image, module_map_segment, &map);
+}
+
+static ngstatus_t module_link(ngmodule_t *module) {
+    scoped_spinlock_irqsr(&module_lock);
+
+    auto status = module_check_deps_locked(module->desc);
+    if (status != NGS_OK) return status;
+
+    status = module_write_image(module, module_resolve, (void *)module->desc);
+    if (status != NGS_OK) return status;
+
+    for (size_t i = 0; i < module->export_count; i++) {
+        if (!module_string_in_image(module->vbase, module->span,
+                                    module->exports[i].name)) {
+            return NGS_EXEC_INVALID_FMT;
+        }
+    }
+
+    module_insert_locked(module);
     return NGS_OK;
 }
 
@@ -157,42 +226,12 @@ ngstatus_t module_load(const uint8_t *base, size_t size, ngmodule_t **out) {
     if (!base || !size || !out) return NGS_INVALID_PARAMETER;
     if (!module_tail) return NGS_NOT_INITIALIZED;
 
-    exec_ftype type;
-    auto status = elf_gettype((void *)base,
-        size, &type);
-
+    module_file_t file;
+    auto status = module_inspect(base, size, &file);
     if (status != NGS_OK) return status;
-    if (type != EXEC_KERNEL_MODULE) return NGS_EXEC_UNSUPPORTED_FMT;
-
-    elf_image_t img;
-    status = elf_image_open(base, size, &img);
-    if (status != NGS_OK) return status;
-
-    status = module_check_segments(&img);
-    if (status != NGS_OK) return status;
-
-    uintptr_t desc_address;
-    size_t desc_size;
-    status = module_find_table(&img, ".ngmodule_desc", sizeof(ngmodule_desc_t),
-        &desc_address, &desc_size);
-
-    if (status == NGS_NOT_FOUND) klerrr("Module has no .ngmodule_desc section");
-
-    if (status != NGS_OK) return status;
-
-    if (desc_size != sizeof(ngmodule_desc_t)) return NGS_EXEC_INVALID_FMT;
-
-    uintptr_t exports_address = 0;
-    size_t    exports_size = 0;
-
-    status = module_find_table(&img, ".ng_exports",
-        sizeof(ng_export_t),
-        &exports_address,
-        &exports_size);
-
-    if (status != NGS_OK && status != NGS_NOT_FOUND) return status;
 
     auto keep = false;
+    auto span = file.image.span;
 
     void *module_phys;
     status = pmm_alloc_bytes(sizeof(ngmodule_t), &module_phys);
@@ -205,90 +244,55 @@ ngstatus_t module_load(const uint8_t *base, size_t size, ngmodule_t **out) {
     if (status != NGS_OK) return status;
     defer { if (!keep) pmm_free_pages(file_phys, file_pages); }
 
-    auto file_copy = hhdmptr(file_phys);
-    memcpy(file_copy, base, size);
-
-    ngmodule_t *module = hhdmptr(module_phys);
-    *module = (ngmodule_t) {
-        .type         = NGMODULE_DYNAMIC,
-        .status       = NGMODULE_NOT_INITIALIZED,
-        .span         = img.span,
-        .export_count = exports_size / sizeof(ng_export_t),
-        .file_phys    = file_phys,
-        .file_pages   = file_pages,
-    };
-    status = elf_image_open(file_copy, size, &module->image);
-    if (status != NGS_OK) return status;
-
-    auto pages = PMM_BYTES_TO_PAGES(img.span);
+    auto pages = PMM_BYTES_TO_PAGES(span);
     void *phys;
     status = pmm_alloc_pages(pages, &phys);
     if (status != NGS_OK) return status;
     defer { if (!keep) pmm_free_pages(phys, pages); }
 
     void *virt;
-    status = vaa_alloc(vaa_kernel_ctx, img.span, &virt);
+    status = vaa_alloc(vaa_kernel_ctx, span, &virt);
     if (status != NGS_OK) return status;
-    defer { if (!keep) vaa_free(vaa_kernel_ctx, virt, img.span); }
+    defer { if (!keep) vaa_free(vaa_kernel_ctx, virt, span); }
 
-    module->pbase = (uintptr_t)phys;
-    module->vbase = (uintptr_t)virt;
+    ngmodule_t *module = hhdmptr(module_phys);
+    *module = (ngmodule_t) {
+        .type       = NGMODULE_DYNAMIC,
+        .status     = NGMODULE_NOT_INITIALIZED,
+        .pbase      = (uintptr_t)phys,
+        .vbase      = (uintptr_t)virt,
+        .span       = span,
+        .file_phys  = file_phys,
+        .file_pages = file_pages,
+    };
 
-    // The first pass only fills in the module's own pointers, so its descriptor
-    // can be read before its imports are known. Everything is written through
-    // the HHDM, so the mappings get their final permissions right away.
-    auto hhdm = hhdmptr(phys);
-    status = elf_image_load(&img, hhdm);
-    if (status != NGS_OK) return status;
-
-    status = elf_image_relocate(&img, hhdm, (uintptr_t)virt,
-                                module_resolve_nothing, nullptr);
-    if (status != NGS_OK) return status;
-
-    defer { if (!keep) mmu_unmap_region(pm_kernel, (uintptr_t)virt, img.span); }
-
-    module_mapctx_t map = { .phys = (uintptr_t)phys, .virt = (uintptr_t)virt };
-    status = elf_image_foreach_segment(&img, module_map_segment, &map);
+    auto file_copy = hhdmptr(file_phys);
+    memcpy(file_copy, base, size);
+    status = elf_image_open(file_copy, size, &module->image);
     if (status != NGS_OK) return status;
 
-    auto desc =
-        (const ngmodule_desc_t *)((uintptr_t)virt - img.vmin + desc_address);
-    status = module_check_pointers(desc, (uintptr_t)virt, img.span);
+    defer { if (!keep) mmu_unmap_region(pm_kernel, module->vbase, span); }
+    status = module_map(module);
     if (status != NGS_OK) return status;
 
-    status = module_check_desc(desc);
-    if (status != NGS_OK) return status;
-
-    module->desc = desc;
-    if (exports_size) {
-        module->exports =
-            (const ng_export_t *)((uintptr_t)virt - img.vmin + exports_address);
+    auto bias = module->vbase - module->image.vmin;
+    module->desc = (const ngmodule_desc_t *)(bias + file.desc_address);
+    if (file.export_count) {
+        module->exports = (const ng_export_t *)(bias + file.exports_address);
+        module->export_count = file.export_count;
     }
 
-    {
-        scoped_spinlock_irqsr(&module_lock);
-        status = module_check_deps_locked(desc);
-        if (status != NGS_OK) return status;
+    status = module_check_pointers(module->desc, module->vbase, span);
+    if (status != NGS_OK) return status;
 
-        status = elf_image_load(&img, hhdm);
-        if (status != NGS_OK) return status;
+    status = module_check_desc(module->desc);
+    if (status != NGS_OK) return status;
 
-        status = elf_image_relocate(&img, hhdm, (uintptr_t)virt,
-                                    module_resolve, (void *)desc);
-        if (status != NGS_OK) return status;
-
-        for (size_t i = 0; i < module->export_count; i++) {
-            if (!module_string_in_image((uintptr_t)virt, img.span,
-                                        module->exports[i].name)) {
-                return NGS_EXEC_INVALID_FMT;
-            }
-        }
-
-        module_insert_locked(module);
-    }
+    status = module_link(module);
+    if (status != NGS_OK) return status;
 
     keep = true;
-    klinfo("Loaded module %s at %p", desc->name, virt);
+    klinfo("Loaded module %s at %p", module->desc->name, virt);
 
     *out = module;
     return NGS_OK;
