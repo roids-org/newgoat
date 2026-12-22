@@ -39,8 +39,7 @@ static uint64_t bitmap_find_run_in_range(
             if (candidates) {
                 unit = word * BITMAP_WORD_BITS +
                     (uint64_t)__builtin_ctzll(candidates);
-            }
-            else unit = (word + 1) * BITMAP_WORD_BITS;
+            } else unit = (word + 1) * BITMAP_WORD_BITS;
 
             unit = bitmap_align_up(unit, alignment);
             if (unit == UINT64_MAX) return BITMAP_NO_BIT;

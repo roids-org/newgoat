@@ -25,12 +25,14 @@ ngstatus_t elf_reloc_amd64(const elf_reloc_t *reloc) {
             return elf_reloc_amd64_write64(reloc, reloc->bias + reloc->addend);
 
         case R_X86_64_64:
-            if ((status = reloc->symbol(reloc->ctx, &s)) != NGS_OK) return status;
+            status = reloc->symbol(reloc->ctx, &s);
+            if (status != NGS_OK) return status;
             return elf_reloc_amd64_write64(reloc, s + reloc->addend);
 
         case R_X86_64_GLOB_DAT:
         case R_X86_64_JUMP_SLOT:
-            if ((status = reloc->symbol(reloc->ctx, &s)) != NGS_OK) return status;
+            status = reloc->symbol(reloc->ctx, &s);
+            if (status != NGS_OK) return status;
             return elf_reloc_amd64_write64(reloc, s);
 
         default:

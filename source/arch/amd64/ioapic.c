@@ -211,11 +211,13 @@ ngstatus_t ioapic_init() {
     auto madt = (const acpi_madt_t *)hdr;
     if (madt->flags & ACPI_MADT_FLAG_PCAT_COMPAT) pic_disable();
 
-    if ((status = ioapic_parse_madt(madt)) != NGS_OK) return status;
+    status = ioapic_parse_madt(madt);
+    if (status != NGS_OK) return status;
 
     for (size_t i = 0; i < ioapic_count; i++) {
         ioapic_t *dev = &ioapics[i];
-        if ((status = ioapic_map(dev)) != NGS_OK) {
+        status = ioapic_map(dev);
+        if (status != NGS_OK) {
             ioapic_free_tables();
             return status;
         }

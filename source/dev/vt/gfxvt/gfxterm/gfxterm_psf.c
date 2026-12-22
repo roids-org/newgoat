@@ -1,6 +1,7 @@
 #include "gfxterm_psf.h"
 
 #include <ng/mm/baseops.h>
+#include <stdcountof.h>
 
 #define PSF1_MAGIC0 0x36
 #define PSF1_MAGIC1 0x04
@@ -275,7 +276,7 @@ uint32_t psf_glyph_for_codepoint(const psf_font_t *font, uint32_t codepoint) {
     }
 
     uint32_t fallbacks[] = {0xFFFD, '?', 0};
-    for (size_t i = 0; i < _Countof(fallbacks); i++) {
+    for (size_t i = 0; i < countof(fallbacks); i++) {
         uint32_t cp = fallbacks[i];
         if (font->unicode_map && cp < font->unicode_map_size) {
             uint32_t glyph = font->unicode_map[cp];

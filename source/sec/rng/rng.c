@@ -8,6 +8,7 @@
 #include <ng/sec/rng_epool.h>
 #include <ng/sync/spinlock.h>
 #include <ng/time.h>
+#include <stddefer.h>
 
 #define KLOG_COMPONENT "k/sec/rng"
 
@@ -52,7 +53,7 @@ static volatile struct limine_entropy_request bootentropy = {
 #define RNG_HWENTROPY_SIZE 64
 static bool rng_feed_hwentropy() {
     uint8_t e[RNG_HWENTROPY_SIZE];
-    _Defer { memzero_explicit(e, sizeof(e)); }
+    defer { memzero_explicit(e, sizeof(e)); }
 
     if (arch_random(e, RNG_HWENTROPY_SIZE) != NGS_OK) {
         klwarn("Could not feed hardware entropy to the RNG epool: arch_random "
@@ -105,7 +106,7 @@ static bool rng_feed_boomentropy() {
 // unnoticed.
 static void rng_feed_jitter() {
     uint64_t deltas[RNG_JITTER_BATCH];
-    _Defer { memzero_explicit(deltas, sizeof(deltas)); }
+    defer { memzero_explicit(deltas, sizeof(deltas)); }
 
     if (!time_ticks()) {
         klwarn(
@@ -138,7 +139,7 @@ static void rng_feed_jitter() {
 
 static ngstatus_t rng_reseed_locked() {
     uint8_t fresh[CHACHA20_KEY_SIZE];
-    _Defer { memzero_explicit(fresh, sizeof(fresh)); }
+    defer { memzero_explicit(fresh, sizeof(fresh)); }
 
     auto status =
         epool_extract(epool_global(), RNG_EPOOL_CONTEXT, fresh, sizeof(fresh));
@@ -153,7 +154,7 @@ static ngstatus_t rng_reseed_locked() {
 
 static void rng_generate_locked(uint8_t *dst, size_t len) {
     uint8_t block[CHACHA20_BLOCK_SIZE];
-    _Defer { memzero_explicit(block, sizeof(block)); }
+    defer { memzero_explicit(block, sizeof(block)); }
 
     chacha20_block(g_rng.key, 0, RNG_NONCE, block);
 

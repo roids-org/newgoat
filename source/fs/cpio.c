@@ -4,6 +4,7 @@
 #include <ng/module.h>
 #include <ng/util/string.h>
 #include <ng/vfs.h>
+#include <stdcountof.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -126,11 +127,13 @@ static void cpio_free_all(cpio_mount_t *mount) {
 
 static cpio_node_t *cpio_find_child(cpio_node_t *dir, const char *name,
                                     size_t name_length) {
-    for (auto child = dir->child; child; child = child->sibling)
+    for (auto child = dir->child; child; child = child->sibling) {
         if (child->name_length == name_length &&
             !memcmp(child->name, name, name_length)) {
             return child;
         }
+    }
+
     return nullptr;
 }
 
@@ -145,8 +148,9 @@ static ngstatus_t cpio_parse_entry(const uint8_t *archive, size_t size,
     }
 
     uint32_t fields[13];
-    for (size_t i = 0; i < _Countof(fields); i++)
+    for (size_t i = 0; i < countof(fields); i++) {
         if (!cpio_hex(header + 6 + i * 8, &fields[i])) return NGS_CORRUPT;
+    }
 
     uint32_t name_size = fields[11];
     if (!name_size || name_size > size - offset - CPIO_HEADER_SIZE) {
@@ -243,8 +247,9 @@ static ngstatus_t cpio_insert(cpio_mount_t *mount, const cpio_entry_t *entry) {
         size_t length = end - path;
 
         auto last = true;
-        for (auto rest = end; *rest; rest++)
+        for (auto rest = end; *rest; rest++) {
             if (*rest != '/') last = false;
+        }
 
         if (!length || (length == 1 && path[0] == '.')) {
             if (last) {
@@ -296,14 +301,19 @@ static ngstatus_t cpio_mount(vfs_t *vfs, const vfs_source_t *source) {
     if (status != NGS_OK) return status;
     mount->vfs = vfs;
 
-    if ((status = cpio_node_new(mount, nullptr, "", 0, &mount->root)) != NGS_OK) goto fail;
+    status = cpio_node_new(mount, nullptr, "", 0, &mount->root);
+    if (status != NGS_OK) goto fail;
 
     const uint8_t *archive = source->memory.address;
     for (size_t offset = 0;;) {
         cpio_entry_t entry;
-        if ((status = cpio_parse_entry(archive, source->memory.size, offset, &entry, &offset)) != NGS_OK) goto fail;
+        status = cpio_parse_entry(archive, source->memory.size, offset, &entry,
+                                  &offset);
+        if (status != NGS_OK) goto fail;
         if (!strcmp(entry.path, CPIO_TRAILER)) break;
-        if ((status = cpio_insert(mount, &entry)) != NGS_OK) goto fail;
+
+        status = cpio_insert(mount, &entry);
+        if (status != NGS_OK) goto fail;
     }
 
     cpio_share_hard_links(mount);
@@ -480,7 +490,7 @@ static const ngmodule_desc_t cpio_module = {
     .name             = "cpio",
     .description      = "CPIO filesystem driver",
     .dependencies     = cpio_dependencies,
-    .dependency_count = _Countof(cpio_dependencies),
+    .dependency_count = countof(cpio_dependencies),
     .init             = cpio_init,
     .dispose          = cpio_dispose,
 };

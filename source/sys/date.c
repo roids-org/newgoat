@@ -141,9 +141,11 @@ ngstatus_t date_init() {
         fields.hour, fields.minute, fields.second,
         date_clock->name);
 
-    if (fields.month == 12 && fields.day == 24)
+    if (fields.month == 12 && fields.day == 24) {
         klinfo("Newgoat wishes you a merry Christmas!");
-    else if (fields.month == 12 && fields.day == 25)
+    } else if (fields.month == 12 && fields.day == 25) {
         klinfo("Did you get your Christmas presents?");
+    }
+
     return NGS_OK;
 }

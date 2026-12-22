@@ -255,7 +255,8 @@ ngstatus_t elf_image_open(const void *file, size_t size, elf_image_t *out) {
 
     img.phdrs = (const Elf64_Phdr *)(img.file + img.ehdr->e_phoff);
 
-    if ((status = elf_image_compute_span(&img)) != NGS_OK) return status;
+    status = elf_image_compute_span(&img);
+    if (status != NGS_OK) return status;
 
     *out = img;
     return NGS_OK;

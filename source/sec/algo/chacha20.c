@@ -10,6 +10,8 @@
 
 #include <ng/mm/baseops.h>
 #include <ng/sec/algo_chacha20.h>
+#include <stdcountof.h>
+#include <stddefer.h>
 
 #define CHACHA20_STATE_WORDS   16
 #define CHACHA20_DOUBLE_ROUNDS 10
@@ -185,7 +187,7 @@ void chacha20_block(const uint8_t key[CHACHA20_KEY_SIZE],
                     uint8_t out[CHACHA20_BLOCK_SIZE]) {
     uint32_t state[CHACHA20_STATE_WORDS];
     uint32_t x[CHACHA20_STATE_WORDS];
-    _Defer {
+    defer {
         memzero_explicit(state, sizeof(state));
         memzero_explicit(x, sizeof(x));
     }
@@ -232,7 +234,7 @@ ngstatus_t chacha20_xor(const uint8_t key[CHACHA20_KEY_SIZE],
     uint8_t *dst = out;
 
     uint8_t keystream[CHACHA20_BLOCK_SIZE];
-    _Defer { memzero_explicit(keystream, sizeof(keystream)); }
+    defer { memzero_explicit(keystream, sizeof(keystream)); }
 
     while (n > 0) {
         chacha20_block(key, counter++, nonce, keystream);
@@ -256,7 +258,7 @@ ngstatus_t chacha20_selftest() {
         return NGS_EXPECTATION_FAILED;
     }
 
-    for (size_t i = 0; i < _Countof(SELFTEST_XOR_VECTORS); i++) {
+    for (size_t i = 0; i < countof(SELFTEST_XOR_VECTORS); i++) {
         auto v = &SELFTEST_XOR_VECTORS[i];
         if (v->size > sizeof(buf)) return NGS_EXPECTATION_FAILED;
 

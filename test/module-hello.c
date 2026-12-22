@@ -1,6 +1,7 @@
 #include <ng/log.h>
 #include <ng/module.h>
 #include <ng/status.h>
+#include <stdcountof.h>
 
 #define KLOG_COMPONENT "m/module-hello"
 
@@ -20,7 +21,7 @@ NG_MODULE_DESC(hello_module) = {
     .name             = "module-hello",
     .description      = "Test module that says hello",
     .dependencies     = hello_dependencies,
-    .dependency_count = _Countof(hello_dependencies),
+    .dependency_count = countof(hello_dependencies),
     .init             = hello_init,
     .dispose          = hello_dispose,
 };

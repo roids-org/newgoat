@@ -121,8 +121,9 @@ ngstatus_t mmu_arch_map_single(pagemap_t *pm,
     mmu_size_t size,
     bool *out_replaced) {
 
-    if (!pm || !pm->ptr || !out_replaced || phys & ~PTE_ADDRMASK)
+    if (!pm || !pm->ptr || !out_replaced || phys & ~PTE_ADDRMASK) {
         return NGS_INVALID_PARAMETER;
+    }
 
     auto lock = mmu_lock_for(pm, virt);
     scoped_spinlock_irqsr(lock);
@@ -133,14 +134,13 @@ ngstatus_t mmu_arch_map_single(pagemap_t *pm,
     mmu_walk_t walk;
     auto status = mmu_walk(pm, virt, target, true, &walk);
 
-    if (status != NGS_OK)
-        return status;
+    if (status != NGS_OK) return status;
 
-    if (walk.level != target)
-        return NGS_ALREADY_EXISTS;
+    if (walk.level != target) return NGS_ALREADY_EXISTS;
 
-    if (target > 1 && (*walk.entry & PTE_PRESENT) && !(*walk.entry & PTE_PS))
+    if (target > 1 && (*walk.entry & PTE_PRESENT) && !(*walk.entry & PTE_PS)) {
         return NGS_ALREADY_EXISTS;
+    }
 
     *out_replaced = *walk.entry & PTE_PRESENT;
     *walk.entry =
@@ -187,11 +187,9 @@ ngstatus_t mmu_lookup(pagemap_t *pm, uintptr_t virt, uintptr_t *out_phys,
     mmu_walk_t walk;
     auto status = mmu_walk(pm, virt, 1, false, &walk);
 
-    if (status != NGS_OK)
-        return status;
+    if (status != NGS_OK) return status;
 
-    if (!(*walk.entry & PTE_PRESENT))
-        return NGS_NOT_FOUND;
+    if (!(*walk.entry & PTE_PRESENT)) return NGS_NOT_FOUND;
 
     auto page_bytes = mmu_level_bytes(walk.level);
     *out_phys = (PTE_GETADDR(*walk.entry) & ~(page_bytes - 1)) |
@@ -245,9 +243,10 @@ static void mmu_pm_destroy_lvl(uint64_t *table, int level) {
         uint64_t entry = table[i];
         if (!(entry & PTE_PRESENT) || (entry & PTE_PS)) continue;
 
-        if (level > 2)
+        if (level > 2) {
             mmu_pm_destroy_lvl((void*)hhdm(PTE_GETADDR(entry)),
                 level - 1);
+        }
 
         pmm_free_pages((void *)PTE_GETADDR(entry), 1);
     }

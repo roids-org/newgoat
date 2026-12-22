@@ -42,15 +42,15 @@ ngmodule_t *module_tail;
 spinlock_t  module_lock = SPINLOCK_INIT;
 
 const ngmodule_t *module_get_kernel() {
-    if (module_kernel_ready)
-        return &module_kernel;
+    if (module_kernel_ready) return &module_kernel;
 
     auto file_response    = executable_file_request.response;
     auto address_response = executable_address_request.response;
 
     if (!file_response || !file_response->executable_file ||
-            !address_response)
+            !address_response) {
         return nullptr;
+    }
 
     auto file = file_response->executable_file;
 
@@ -81,8 +81,7 @@ ngmodule_t *module_find_locked(const char *name) {
     for (auto module = &module_kernel; module;
         module = module->next) {
 
-        if (!strcmp(module->desc->name, name))
-            return module;
+        if (!strcmp(module->desc->name, name)) return module;
     }
 
     return nullptr;
@@ -92,8 +91,7 @@ bool module_depends_on(const ngmodule_desc_t *desc,
     const char *name) {
 
     for (uint32_t i = 0; i < desc->dependency_count; i++) {
-        if (!strcmp(desc->dependencies[i], name))
-            return true;
+        if (!strcmp(desc->dependencies[i], name)) return true;
     }
 
     return false;
@@ -102,14 +100,15 @@ bool module_depends_on(const ngmodule_desc_t *desc,
 ngstatus_t module_check_desc(const ngmodule_desc_t *desc) {
     if (desc->magic != NGMODULE_DESC_MAGIC) return NGS_EXEC_INVALID_FMT;
 
-    if (!desc->name[0] || !strisvalid(desc->name, NGMODULE_NAME_SIZE))
+    if (!desc->name[0] || !strisvalid(desc->name, NGMODULE_NAME_SIZE)) {
         return NGS_EXEC_INVALID_FMT;
+    }
 
-    if (!desc->init || !desc->dispose)
-        return NGS_EXEC_INVALID_FMT;
+    if (!desc->init || !desc->dispose) return NGS_EXEC_INVALID_FMT;
 
-    if (!module_depends_on(desc, NGMODULE_KERNEL_NAME))
+    if (!module_depends_on(desc, NGMODULE_KERNEL_NAME)) {
         return NGS_EXEC_INVALID_FMT;
+    }
 
     return NGS_OK;
 }
@@ -119,8 +118,9 @@ ngstatus_t module_check_deps_locked(const ngmodule_desc_t *desc) {
 
     for (uint32_t i = 0; i < desc->dependency_count; i++) {
         auto dependency = module_find_locked(desc->dependencies[i]);
-        if (!dependency || dependency->status != NGMODULE_ONLINE)
+        if (!dependency || dependency->status != NGMODULE_ONLINE) {
             return NGS_DEPENDENCIES_UNMET;
+        }
     }
 
     return NGS_OK;
@@ -265,8 +265,7 @@ size_t module_count() {
     scoped_spinlock_irqsr(&module_lock);
 
     size_t count = 0;
-    for (auto module = &module_kernel; module; module = module->next)
-        count++;
+    for (auto module = &module_kernel; module; module = module->next) count++;
 
     return count;
 }

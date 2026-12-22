@@ -81,7 +81,7 @@ void mmu_arch_invalidate_remote(uintptr_t virt, size_t size) {
     auto hart  = tlb_current_hart();
     auto self  = hart && hart->tlb_ready;
     auto state = tlb_acquire(hart);
-    _Defer spinlock_release_irqrestore(&tlb_lock, state);
+    defer spinlock_release_irqrestore(&tlb_lock, state);
 
     auto others = __atomic_load_n(&tlb_ready_harts, __ATOMIC_RELAXED) -
                   (self ? 1 : 0);
@@ -115,7 +115,7 @@ void tlb_init_current_hart() {
     if (!hart || hart->tlb_ready) return;
 
     auto state = tlb_acquire(hart);
-    _Defer spinlock_release_irqrestore(&tlb_lock, state);
+    defer spinlock_release_irqrestore(&tlb_lock, state);
 
     hart->tlb_generation = tlb_request.generation;
     hart->tlb_ready      = true;

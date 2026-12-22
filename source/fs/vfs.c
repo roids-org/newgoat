@@ -61,8 +61,9 @@ ngstatus_t vfs_mount(const char type[15], vnode_t *tgt,
 
     if (!tgt || tgt->v_vfsmountedhere  ||
         tgt->v_type != VNODE_DIRECTORY ||
-        !source || !cred || !strisvalid(type, 16))
+        !source || !cred || !strisvalid(type, 16)) {
         return NGS_INVALID_PARAMETER;
+    }
 
     vnode_get(tgt);
 
@@ -111,8 +112,9 @@ void vnode_get(vnode_t *v) {
 
 void vnode_put(vnode_t *v) {
     if (__atomic_sub_fetch(&v->v_refcount, 1, __ATOMIC_ACQ_REL) == 0 &&
-        v->v_op->vn_inactive)
+        v->v_op->vn_inactive) {
         v->v_op->vn_inactive(v);
+    }
 }
 
 static ngstatus_t vfs_cross_mounts(vnode_t **v) {
@@ -147,12 +149,10 @@ static ngstatus_t vfs_lookup_step(vnode_t *dir,
     auto status =dir->v_op->vn_lookup(dir,
         name, &next,
         cred);
-    if (status != NGS_OK)
-        return status;
+    if (status != NGS_OK) return status;
 
     status = vfs_cross_mounts(&next);
-    if (status != NGS_OK)
-        return status;
+    if (status != NGS_OK) return status;
 
     *out = next;
     return NGS_OK;
@@ -166,8 +166,7 @@ ngstatus_t vfs_lookup(vnode_t *parent, const char *path, const cred_t *cred,
     if (!parent) return NGS_INVALID_PARAMETER;
 
     auto copy = strdup(path);
-    if (!copy)
-        return NGS_FAILURE;
+    if (!copy) return NGS_FAILURE;
     auto copy_size = strlen(path) + 1;
     defer { pmm_free_bytes(physptr(copy), copy_size); }
 
@@ -188,8 +187,7 @@ ngstatus_t vfs_lookup(vnode_t *parent, const char *path, const cred_t *cred,
             &next);
         vnode_put(node);
 
-        if (status != NGS_OK)
-            return status;
+        if (status != NGS_OK) return status;
 
         node = next;
         name = strtok_r(nullptr,
@@ -207,18 +205,17 @@ ngstatus_t vfs_open(vnode_t *parent,
     const cred_t *cred,
     vnode_t     **out) {
 
-    if (!path || !cred || !out)
-        return NGS_INVALID_PARAMETER;
+    if (!path || !cred || !out) return NGS_INVALID_PARAMETER;
 
     if (path[0] == VFS_PATH_SEPARATOR) parent = vn_root;
 
-    if (!parent || parent->v_type != VNODE_DIRECTORY)
+    if (!parent || parent->v_type != VNODE_DIRECTORY) {
         return NGS_INVALID_PARAMETER;
+    }
 
     auto vn = (vnode_t*)nullptr;
     auto status = vfs_lookup(parent, path, cred, &vn);
-    if (status != NGS_OK)
-        return status;
+    if (status != NGS_OK) return status;
 
     if (!vn->v_op->vn_open) goto end;
 

@@ -6,6 +6,8 @@
 #include <ng/log.h>
 #include <ng/module.h>
 #include <ng/status.h>
+#include <stdcountof.h>
+#include <stddefer.h>
 
 #define KLOG_COMPONENT "k/mm/mmu"
 
@@ -20,13 +22,13 @@ ngstatus_t mmu_pm_new(pagemap_t **out_pm) {
     if (!out_pm) return NGS_INVALID_PARAMETER;
     *out_pm = nullptr;
 
-    ngstatus_t status;
-
     void *pm_phys;
-    if ((status = pmm_alloc_pages(1, &pm_phys)) != NGS_OK) return status;
+    auto status = pmm_alloc_pages(1, &pm_phys);
+    if (status != NGS_OK) return status;
 
     void *root_phys;
-    if ((status = pmm_alloc_pages(1, &root_phys)) != NGS_OK) {
+    status = pmm_alloc_pages(1, &root_phys);
+    if (status != NGS_OK) {
         pmm_free_pages(pm_phys, 1);
         return status;
     }
@@ -36,7 +38,8 @@ ngstatus_t mmu_pm_new(pagemap_t **out_pm) {
     pm->ptr = hhdmptr(root_phys);
     memset(pm->ptr, 0, PMM_PAGE_SIZE);
 
-    if ((status = mmu_pm_postinit(pm)) != NGS_OK) {
+    status = mmu_pm_postinit(pm);
+    if (status != NGS_OK) {
         pmm_free_pages(root_phys, 1);
         pmm_free_pages(pm_phys, 1);
         return status;
@@ -58,18 +61,22 @@ static ngstatus_t mmu_map_kernel_segment(size_t offset, size_t size,
 }
 
 ngstatus_t mmu_init() {
-    ngstatus_t status;
-    if ((status = mmu_pm_new(&pm_kernel)) != NGS_OK) return status;
+    auto status = mmu_pm_new(&pm_kernel);
+    if (status != NGS_OK) return status;
 
     auto kernel = module_get_kernel();
     if (!kernel) return NGS_NOT_INITIALIZED;
 
     mmu_kernel_map_t map = { .vbase = kernel->vbase, .pbase = kernel->pbase };
-    if ((status = elf_image_foreach_segment(&kernel->image, mmu_map_kernel_segment, &map)) != NGS_OK) return status;
+    status = elf_image_foreach_segment(&kernel->image, mmu_map_kernel_segment,
+                                       &map);
+    if (status != NGS_OK) return status;
 
-    if ((status = pmm_map_hhdm(pm_kernel)) != NGS_OK) return status;
+    status = pmm_map_hhdm(pm_kernel);
+    if (status != NGS_OK) return status;
 
-    if ((status = mmu_pm_activate(pm_kernel)) != NGS_OK) return status;
+    status = mmu_pm_activate(pm_kernel);
+    if (status != NGS_OK) return status;
 
     klinfo("The MMU is now ready.");
     return NGS_OK;
@@ -149,14 +156,14 @@ ngstatus_t mmu_unmap_region(pagemap_t *pm, uintptr_t virtbase, size_t size) {
 
     // A single invalidation covers the whole region, including what was
     // unmapped before a failure.
-    _Defer mmu_arch_invalidate_remote(virtbase, virt - virtbase);
+    defer mmu_arch_invalidate_remote(virtbase, virt - virtbase);
 
     while (virt < end) {
         auto status = NGS_NOT_FOUND;
         auto step   = PAGE_SIZE_4K;
 
         // The page sizes used when mapping aren't known.
-        for (size_t i = 0; i < _Countof(sizes) && status == NGS_NOT_FOUND;
+        for (size_t i = 0; i < countof(sizes) && status == NGS_NOT_FOUND;
              i++) {
             if (end - virt < bytes[i] || virt % bytes[i]) continue;
 

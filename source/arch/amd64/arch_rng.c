@@ -31,22 +31,30 @@ static bool sane(uint64_t v) { return v != 0 && v != ~0ULL; }
 
 static bool rdrand64(uint64_t *out) {
     for (int i = 0; i < ARCH_RAND_RETRIES; i++) {
-        uint64_t v; _Defer { memzero_explicit(&v, sizeof v); }
+        uint64_t v;
+        defer { memzero_explicit(&v, sizeof v); }
         uint8_t ok;
 
         __asm__ volatile("rdrand %0; setc %1" : "=r"(v), "=qm"(ok) :: "cc");
-        if (ok && sane(v)) { *out = v; return true; }
+        if (ok && sane(v)) {
+            *out = v;
+            return true;
+        }
     }
     return false;
 }
 
 static bool rdseed64(uint64_t *out) {
     for (int i = 0; i < RDSEED_RETRIES; i++) {
-        uint64_t v; _Defer { memzero_explicit(&v, sizeof v); }
+        uint64_t v;
+        defer { memzero_explicit(&v, sizeof v); }
         uint8_t ok;
 
         __asm__ volatile("rdseed %0; setc %1" : "=r"(v), "=qm"(ok) :: "cc");
-        if (ok && sane(v)) { *out = v; return true; }
+        if (ok && sane(v)) {
+            *out = v;
+            return true;
+        }
         __asm__ volatile("pause");
     }
     return false;
@@ -62,7 +70,8 @@ ngstatus_t arch_random(void *buf, size_t n) {
     uint8_t *p = buf;
 
     while (n) {
-        uint64_t v; _Defer { memzero_explicit(&v, sizeof v); }
+        uint64_t v;
+        defer { memzero_explicit(&v, sizeof v); }
 
         bool ok = (has_rdseed && rdseed64(&v)) || (has_rdrand && rdrand64(&v));
         if (!ok) {

@@ -12,6 +12,7 @@
 #include <ng/sec/rng.h>
 #include <ng/status.h>
 #include <printf.h>
+#include <stdcountof.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -384,7 +385,7 @@ static const ngmodule_desc_t pcie_module = {
     .name             = "pcie",
     .description      = "PCI Express bus driver",
     .dependencies     = pcie_dependencies,
-    .dependency_count = _Countof(pcie_dependencies),
+    .dependency_count = countof(pcie_dependencies),
     .init             = pcie_init,
     .dispose          = pcie_dispose,
 };

@@ -21,8 +21,8 @@ static ngstatus_t module_register_builtin(const ngmodule_desc_t *desc,
     if (status != NGS_OK) return status;
 
     void *physical;
-    if ((status = pmm_alloc_bytes(sizeof(ngmodule_t), &physical)) != NGS_OK)
-        return status;
+    status = pmm_alloc_bytes(sizeof(ngmodule_t), &physical);
+    if (status != NGS_OK) return status;
 
     ngmodule_t *module = hhdmptr(physical);
     *module = module_kernel;
@@ -32,8 +32,8 @@ static ngstatus_t module_register_builtin(const ngmodule_desc_t *desc,
 
     {
         scoped_spinlock_irqsr(&module_lock);
-        if ((status = module_check_deps_locked(desc)) == NGS_OK)
-            module_insert_locked(module);
+        status = module_check_deps_locked(desc);
+        if (status == NGS_OK) module_insert_locked(module);
     }
 
     if (status != NGS_OK) {
@@ -113,19 +113,20 @@ ngstatus_t module_start_boot_modules() {
             pending[i] = false;
             progress   = true;
 
-            if (status != NGS_OK)
+            if (status != NGS_OK) {
                 klerrr("Couldn't load module %s: %s",
                     module_boot_name(i, builtin_count),
                     ngstatus_string(status));
-            else module_start_or_dispose(module);
+            } else module_start_or_dispose(module);
         }
     }
 
     for (size_t i = 0; i < total; i++) {
-        if (pending[i])
+        if (pending[i]) {
             klerrr("Couldn't load module %s: %s",
                 module_boot_name(i, builtin_count),
                 ngstatus_string(NGS_DEPENDENCIES_UNMET));
+        }
     }
 
     return NGS_OK;

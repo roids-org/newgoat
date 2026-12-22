@@ -99,11 +99,13 @@ ngstatus_t mp_bringup_harts() {
     if (!mp_current() || !mp_hart_count()) return NGS_NOT_INITIALIZED;
 
     struct limine_mp_response *response = mp_request.response;
-    if (!response || !response->cpus || !response->cpu_count)
+    if (!response || !response->cpus || !response->cpu_count) {
         return NGS_EXPECTATION_FAILED;
+    }
 
-    if (mp_current_hwid() != response->bsp_lapic_id)
+    if (mp_current_hwid() != response->bsp_lapic_id) {
         return NGS_EXPECTATION_FAILED;
+    }
 
     auto status = tlb_init();
     if (status != NGS_OK) return status;
