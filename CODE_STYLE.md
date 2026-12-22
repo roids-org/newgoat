@@ -7,6 +7,7 @@ As per the [Philosophy](docs/docs/philosophy.md), "The kernel should consist of 
 - Do not mix up foreign languages in the code. English must be used consistently.
 - A function should do one thing. If it needs comments to separate its parts, split it.
 - Only write what is needed today: no unused parameters, options or abstractions "for later".
+- Profanity is tolerated, though walls of insults aren't.
 
 **Good**:
 ```c
