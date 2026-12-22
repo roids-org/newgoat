@@ -1,0 +1,5 @@
+# kernel: Apply the code style's layout rules
+82a65deb5595c6d37fb81b51db0a8b93b86e0c6d
+
+# kernel: Move assignments out of conditions and use defer and countof
+4e8a3bd6025060684a2d13210ca629380c00cbee
