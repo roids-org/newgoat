@@ -110,16 +110,16 @@ static const uint8_t SELFTEST_JABBER_CT[] = {
     0x75, 0x7a, 0x79, 0x7a, 0xc1, 0x88, 0xd1,
 };
 
-struct chacha20_xor_vector {
+typedef struct {
     const uint8_t *key;
     uint64_t       counter;
     const uint8_t *nonce;
     const uint8_t *plaintext;
     const uint8_t *ciphertext;
     size_t         size;
-};
+} chacha20_xor_vector_t;
 
-static const struct chacha20_xor_vector SELFTEST_XOR_VECTORS[] = {
+static const chacha20_xor_vector_t SELFTEST_XOR_VECTORS[] = {
     {
         .key        = SELFTEST_SEQ_KEY,
         .counter    = 1,
@@ -138,27 +138,27 @@ static const struct chacha20_xor_vector SELFTEST_XOR_VECTORS[] = {
     },
 };
 
-static inline uint32_t chacha20_rotl(uint32_t v, unsigned n) {
+static uint32_t chacha20_rotl(uint32_t v, unsigned n) {
     return (v << n) | (v >> (32 - n));
 }
 
-static inline uint32_t chacha20_load32_le(const uint8_t *p) {
-    return (uint32_t) p[0]
-         | (uint32_t) p[1] << 8
-         | (uint32_t) p[2] << 16
-         | (uint32_t) p[3] << 24;
+static uint32_t chacha20_load32_le(const uint8_t *p) {
+    return (uint32_t)p[0]
+         | (uint32_t)p[1] << 8
+         | (uint32_t)p[2] << 16
+         | (uint32_t)p[3] << 24;
 }
 
-static inline void chacha20_store32_le(uint8_t *p, uint32_t v) {
-    p[0] = (uint8_t) v;
-    p[1] = (uint8_t) (v >> 8);
-    p[2] = (uint8_t) (v >> 16);
-    p[3] = (uint8_t) (v >> 24);
+static void chacha20_store32_le(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
 }
 
 // RFC 8439 §2.1
-static inline void chacha20_quarter_round(uint32_t *x, size_t a, size_t b,
-                                          size_t c, size_t d) {
+static void chacha20_quarter_round(uint32_t *x, size_t a, size_t b, size_t c,
+                                   size_t d) {
     x[a] += x[b]; x[d] ^= x[a]; x[d] = chacha20_rotl(x[d], 16);
     x[c] += x[d]; x[b] ^= x[c]; x[b] = chacha20_rotl(x[b], 12);
     x[a] += x[b]; x[d] ^= x[a]; x[d] = chacha20_rotl(x[d], 8);
@@ -174,8 +174,8 @@ static void chacha20_init_state(uint32_t state[CHACHA20_STATE_WORDS],
         state[4 + i] = chacha20_load32_le(key + 4 * i);
     }
 
-    state[12] = (uint32_t) counter;
-    state[13] = (uint32_t) (counter >> 32);
+    state[12] = (uint32_t)counter;
+    state[13] = (uint32_t)(counter >> 32);
     state[14] = chacha20_load32_le(nonce);
     state[15] = chacha20_load32_le(nonce + 4);
 }
@@ -250,35 +250,34 @@ ngstatus_t chacha20_xor(const uint8_t key[CHACHA20_KEY_SIZE],
     return NGS_OK;
 }
 
-ngstatus_t chacha20_selftest() {
+static ngstatus_t chacha20_test_vector(const chacha20_xor_vector_t *v) {
     uint8_t buf[CHACHA20_BLOCK_SIZE * 2];
+    if (v->size > sizeof(buf)) return NGS_EXPECTATION_FAILED;
 
-    chacha20_block(SELFTEST_ZERO_KEY, 0, SELFTEST_NONCE_2, buf);
-    if (memcmp(buf, SELFTEST_BLOCK_KEYSTREAM, CHACHA20_BLOCK_SIZE) != 0) {
+    // Encrypt out-of-place
+    auto status = chacha20_xor(v->key, v->counter, v->nonce, v->plaintext, buf,
+                               v->size);
+    if (status != NGS_OK) return status;
+    if (memcmp(buf, v->ciphertext, v->size)) return NGS_EXPECTATION_FAILED;
+
+    // Decrypt in-place
+    status = chacha20_xor(v->key, v->counter, v->nonce, buf, buf, v->size);
+    if (status != NGS_OK) return status;
+    if (memcmp(buf, v->plaintext, v->size)) return NGS_EXPECTATION_FAILED;
+
+    return NGS_OK;
+}
+
+ngstatus_t chacha20_selftest() {
+    uint8_t block[CHACHA20_BLOCK_SIZE];
+    chacha20_block(SELFTEST_ZERO_KEY, 0, SELFTEST_NONCE_2, block);
+    if (memcmp(block, SELFTEST_BLOCK_KEYSTREAM, sizeof(block))) {
         return NGS_EXPECTATION_FAILED;
     }
 
     for (size_t i = 0; i < countof(SELFTEST_XOR_VECTORS); i++) {
-        auto v = &SELFTEST_XOR_VECTORS[i];
-        if (v->size > sizeof(buf)) return NGS_EXPECTATION_FAILED;
-
-        // Encrypt out-of-place
-        if (chacha20_xor(v->key, v->counter, v->nonce, v->plaintext, buf,
-                         v->size) != NGS_OK) {
-            return NGS_EXPECTATION_FAILED;
-        }
-        if (memcmp(buf, v->ciphertext, v->size) != 0) {
-            return NGS_EXPECTATION_FAILED;
-        }
-
-        // Decrypt in-place
-        if (chacha20_xor(v->key, v->counter, v->nonce, buf, buf, v->size) !=
-            NGS_OK) {
-            return NGS_EXPECTATION_FAILED;
-        }
-        if (memcmp(buf, v->plaintext, v->size) != 0) {
-            return NGS_EXPECTATION_FAILED;
-        }
+        auto status = chacha20_test_vector(&SELFTEST_XOR_VECTORS[i]);
+        if (status != NGS_OK) return status;
     }
 
     return NGS_OK;
