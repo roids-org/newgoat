@@ -333,6 +333,10 @@ static ngstatus_t cpio_mount(vfs_t *vfs, const vfs_source_t *source) {
     return NGS_OK;
 }
 
+static void cpio_unmount(vfs_t *vfs) {
+    cpio_mount_free(vfs->vfs_pdata);
+}
+
 static ngstatus_t cpio_root(vfs_t *vfs, vnode_t **out) {
     if (!vfs || !vfs->vfs_pdata || !out) return NGS_INVALID_PARAMETER;
 
@@ -390,12 +394,9 @@ static void cpio_iop_copy(iop_t *iop, const void *src, size_t count) {
     iop->remaining -= done;
 }
 
-static ngstatus_t cpio_rdwr(vnode_t *v, iop_t *iop, uint64_t, const cred_t *) {
-    if (v->v_type != VNODE_REGULAR) return NGS_INVALID_PARAMETER;
-    if (iop->write) return NGS_ACCESS_DENIED;
+static ngstatus_t cpio_read(const cpio_node_t *node, iop_t *iop) {
     if (iop->userland) return NGS_NOT_IMPLEMENTED;
 
-    cpio_node_t *node = v->vn_pdata;
     auto size = node->attrs.va_size;
     if (iop->off >= size) return NGS_OK;
 
@@ -405,6 +406,20 @@ static ngstatus_t cpio_rdwr(vnode_t *v, iop_t *iop, uint64_t, const cred_t *) {
     cpio_iop_copy(iop, node->data + iop->off, count);
     iop->off += count;
     return NGS_OK;
+}
+
+static ngstatus_t cpio_rdwr(vnode_t *v, iop_t *iop, uint64_t, const cred_t *) {
+    if (v->v_type != VNODE_REGULAR) return NGS_INVALID_PARAMETER;
+    if (iop->write) return NGS_ACCESS_DENIED;
+
+    return cpio_read(v->vn_pdata, iop);
+}
+
+static ngstatus_t cpio_readlink(vnode_t *v, iop_t *iop, const cred_t *) {
+    if (v->v_type != VNODE_SYMLINK) return NGS_INVALID_PARAMETER;
+    if (iop->write) return NGS_INVALID_PARAMETER;
+
+    return cpio_read(v->vn_pdata, iop);
 }
 
 static void cpio_copy_dirent(iop_t *iop, const cpio_node_t *node,
@@ -467,15 +482,17 @@ static ngstatus_t cpio_readdir(vnode_t *v, iop_t *iop, const cred_t *) {
 }
 
 static struct vnops cpio_vnops = {
-    .vn_lookup  = cpio_lookup,
-    .vn_getattr = cpio_getattr,
-    .vn_rdwr    = cpio_rdwr,
-    .vn_readdir = cpio_readdir,
+    .vn_lookup   = cpio_lookup,
+    .vn_getattr  = cpio_getattr,
+    .vn_rdwr     = cpio_rdwr,
+    .vn_readdir  = cpio_readdir,
+    .vn_readlink = cpio_readlink,
 };
 
 static vfsops_t cpio_vfsops = {
-    .vfs_mount = cpio_mount,
-    .vfs_root  = cpio_root,
+    .vfs_mount   = cpio_mount,
+    .vfs_unmount = cpio_unmount,
+    .vfs_root    = cpio_root,
 };
 
 static vfs_fstype_t cpio_fstype = {

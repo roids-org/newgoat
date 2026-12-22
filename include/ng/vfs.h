@@ -50,6 +50,9 @@
 #define O_NOFOLLOW  0o400000
 #define O_CLOEXEC   0o2000000
 
+// Don't follow the path's last component if it's a symbolic link.
+#define VFS_LOOKUP_NOFOLLOW 0x1
+
 struct vnode;
 struct vnops;
 struct vfs;
@@ -59,6 +62,8 @@ typedef struct vfs {
     struct vfs    *vfs_next;
     struct vfsops *vfs_op;
     struct vnode  *vfs_vnodecovered;
+    struct vnode  *vfs_rootvnode;
+    uint64_t       vfs_refcount; // references to the file system's vnodes
     int            vfs_flag;
     int            vfs_bsize;
     void          *vfs_pdata;
@@ -102,7 +107,7 @@ typedef struct vfs_source {
 
 typedef struct vfsops {
     ngstatus_t (*vfs_mount)(vfs_t *vfs, const vfs_source_t *source);
-    ngstatus_t (*vfs_unmount)(vfs_t *vfs);
+    void       (*vfs_unmount)(vfs_t *vfs);
     ngstatus_t (*vfs_root)(vfs_t *vfs, struct vnode **out);
     ngstatus_t (*vfs_statfs)(vfs_t *vfs, statfs_t *out);
     ngstatus_t (*vfs_sync)(vfs_t *vfs);
@@ -250,8 +255,8 @@ struct vnops {
     /**
      * @brief Checks whether the credentials may access the vnode.
      * @param v    The vnode.
-     * @param mode The access to check, as S_IR*, S_IW* and S_IX* bits.
-     * @param cred The credentials to check.
+     * @param mode The access to check, as S_IRUSR, S_IWUSR and S_IXUSR bits.
+     * @param cred The credentials to check, never root's or the kernel's.
      * @return NGS_ACCESS_DENIED if access is denied.
      */
     ngstatus_t (*vn_access)(
@@ -303,8 +308,17 @@ struct vnops {
 
     /** @brief Creates a symbolic link in a directory. */
     ngstatus_t (*vn_symlink)();
-    /** @brief Reads a symbolic link's target. */
-    ngstatus_t (*vn_readlink)();
+    /**
+     * @brief Reads a symbolic link's target, whose length is va_size.
+     * @param v    The symbolic link.
+     * @param iop  The I/O request; advanced past the bytes read.
+     * @param cred The caller's credentials.
+     */
+    ngstatus_t (*vn_readlink)(
+        vnode_t      *v,
+        iop_t        *iop,
+        const cred_t *cred
+    );
     /** @brief Writes the vnode's cached data out, and waits until it's done. */
     ngstatus_t (*vn_fsync)();
     /**
@@ -332,11 +346,31 @@ void vfs_unregister_fs(vfs_fstype_t *type);
 ngstatus_t vfs_mount(const char *type, vnode_t *tgt,
                      const vfs_source_t *source, const cred_t *cred);
 
+/**
+ * @brief Unmounts a file system.
+ * @param root The mounted file system's root. The caller's reference is dropped
+ *             on success.
+ * @param cred The caller's credentials.
+ * @return NGS_BUSY if any other reference to the file system's vnodes remains.
+ */
+ngstatus_t vfs_unmount(vnode_t *root, const cred_t *cred);
+
+// File systems must hand out their vnodes with vnode_get, as it also counts the
+// references that keep them mounted.
 void vnode_get(vnode_t *v);
 void vnode_put(vnode_t *v);
 
-ngstatus_t vfs_lookup(vnode_t *parent, const char *path, const cred_t *cred,
-                      vnode_t **out);
+/**
+ * @brief Checks whether the credentials may access the vnode.
+ * @param v    The vnode.
+ * @param mode The access to check, as S_IRUSR, S_IWUSR and S_IXUSR bits.
+ * @param cred The credentials to check.
+ * @return NGS_ACCESS_DENIED if access is denied.
+ */
+ngstatus_t vfs_access(vnode_t *v, uint16_t mode, const cred_t *cred);
+
+ngstatus_t vfs_lookup(vnode_t *parent, const char *path, int flags,
+                      const cred_t *cred, vnode_t **out);
 
 ngstatus_t vfs_open(vnode_t *parent, const char *path, int flags,
                     const cred_t *cred, vnode_t **out);
