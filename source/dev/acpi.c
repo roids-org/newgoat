@@ -69,9 +69,10 @@ ngstatus_t acpi_init() {
         return NGS_INVALID_PARAMETER;
     }
 
-    if (!acpi_checksum_valid(rsdp, rsdp->length)) return NGS_INVALID_PARAMETER;
+    // Older revisions don't have the length field.
+    if (rsdp->revision < 2) return NGS_EXPECTATION_FAILED;
 
-    if (rsdp->revision < 2)  return NGS_EXPECTATION_FAILED;
+    if (!acpi_checksum_valid(rsdp, rsdp->length)) return NGS_INVALID_PARAMETER;
     if (!rsdp->xsdt_address) return NGS_NOT_FOUND;
 
     acpi_xsdt = hhdmptr((void *)(uintptr_t)rsdp->xsdt_address);
