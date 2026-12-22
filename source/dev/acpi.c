@@ -29,7 +29,8 @@ static bool acpi_checksum_valid(const void *data, size_t length) {
     return checksum == 0;
 }
 
-ngstatus_t acpi_get_table(const char signature[4], const acpi_sdt_header_t **out_table) {
+ngstatus_t acpi_get_table(const char signature[4],
+                          const acpi_sdt_header_t **out_table) {
     if (!out_table || !signature) return NGS_INVALID_PARAMETER;
     *out_table = nullptr;
 
@@ -40,7 +41,7 @@ ngstatus_t acpi_get_table(const char signature[4], const acpi_sdt_header_t **out
         if (!addr) continue;
 
         auto tab = (acpi_sdt_header_t *)hhdmptr((void *)(uintptr_t)addr);
-        if (memcmp(tab->signature, signature, 4) != 0 
+        if (memcmp(tab->signature, signature, 4) != 0
          || !acpi_checksum_valid(tab, tab->length)) {
             continue;
         }
@@ -58,7 +59,9 @@ ngstatus_t acpi_init() {
     acpi_xsdt = nullptr;
     acpi_xsdt_nentry = 0;
 
-    if (!rsdp_request.response || !rsdp_request.response->address) return NGS_NOT_FOUND;
+    if (!rsdp_request.response || !rsdp_request.response->address) {
+        return NGS_NOT_FOUND;
+    }
 
     acpi_xsdp_t *rsdp = hhdmptr((void *)rsdp_request.response->address);
     if (memcmp(rsdp->signature, "RSD PTR ", sizeof(rsdp->signature)) != 0 ||
@@ -74,7 +77,7 @@ ngstatus_t acpi_init() {
     acpi_xsdt = hhdmptr((void *)(uintptr_t)rsdp->xsdt_address);
     if (memcmp(acpi_xsdt->header.signature, "XSDT", 4) != 0 ||
         !acpi_checksum_valid(acpi_xsdt, acpi_xsdt->header.length)) {
-        
+
         acpi_xsdt = nullptr;
         return NGS_CORRUPT;
     }

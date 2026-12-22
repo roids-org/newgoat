@@ -57,14 +57,14 @@ static inline cpuid_result_t cpuid(uint32_t leaf, uint32_t subleaf) {
 
 // =============== Model Specific Registers ===============
 #define MSR_IA32_APIC_BASE      0x1Bu
-#define MSR_IA32_EFER           0xC0000080
-#define MSR_IA32_STAR           0xC0000081
-#define MSR_IA32_LSTAR          0xC0000082
-#define MSR_IA32_CSTAR          0xC0000083
-#define MSR_IA32_SFMASK         0xC0000084
-#define MSR_IA32_FS_BASE        0xC0000100
-#define MSR_IA32_GS_BASE        0xC0000101
-#define MSR_IA32_KERNEL_GS_BASE 0xC0000102
+#define MSR_IA32_EFER           0xC000'0080
+#define MSR_IA32_STAR           0xC000'0081
+#define MSR_IA32_LSTAR          0xC000'0082
+#define MSR_IA32_CSTAR          0xC000'0083
+#define MSR_IA32_SFMASK         0xC000'0084
+#define MSR_IA32_FS_BASE        0xC000'0100
+#define MSR_IA32_GS_BASE        0xC000'0101
+#define MSR_IA32_KERNEL_GS_BASE 0xC000'0102
 
 #define MSR_IA32_APIC_BASE_BSP        (1ull << 8)
 #define MSR_IA32_APIC_BASE_X2APIC     (1ull << 10)
@@ -86,22 +86,21 @@ static inline void wrmsr(uint32_t msr,
     __asm__ volatile("wrmsr":: "c"(msr), "a"(low), "d"(high));
 }
 
-
 // ==================== Descriptor Tables: Common ====================
 typedef struct [[gnu::packed]] {
     // for GDT: (entry_count * sizeof(uint64_t)) - 1
     // for IDT: (entry_count * sizeof(idt_entry_t)) - 1
     uint16_t size;
-    void* address;
+    void *address;
 } dtr_t;
 
 // ================= Descriptor Tables: Segmentation =================
 typedef uint64_t gdt_desc_t;
 
-#define GDT_CODE64  0x00af9b000000ffff
-#define GDT_DATA64  0x00af93000000ffff
-#define GDT_CODE64U 0x00affb000000ffff
-#define GDT_DATA64U 0x00aff3000000ffff
+#define GDT_CODE64  0x00af'9b00'0000'ffff
+#define GDT_DATA64  0x00af'9300'0000'ffff
+#define GDT_CODE64U 0x00af'fb00'0000'ffff
+#define GDT_DATA64U 0x00af'f300'0000'ffff
 
 #define GDT_CODE64_OFF  0x8
 #define GDT_DATA64_OFF  0x10
@@ -139,7 +138,7 @@ typedef struct [[gnu::aligned(16)]] {
     dtr_t gdtr;
 } gdttss_t;
 
-static inline void lgdt(dtr_t* gdtr) {
+static inline void lgdt(dtr_t *gdtr) {
     __asm__ volatile(
         "lgdt (%0)\n"
         "pushq $0x08\n"
@@ -209,11 +208,11 @@ typedef struct [[gnu::packed]] {
         .ist = 0,                                        \
         .attributes = 0x8E,                              \
         .isr_mid = ((uint64_t)ist_ >> 16) & 0xFFFF,      \
-        .isr_high = ((uint64_t)ist_ >> 32) & 0xFFFFFFFF, \
+        .isr_high = ((uint64_t)ist_ >> 32) & 0xFFFF'FFFF, \
         .reserved = 0,                                   \
     }
 
-static inline void lidt(void* idtr) {
+static inline void lidt(void *idtr) {
     __asm__ volatile("lidt (%0)":: "r"(idtr));
 }
 
@@ -229,7 +228,7 @@ static inline void lidt(void* idtr) {
 #define PTE_PAT_LARGE (1 << 12)
 #define PTE_XD        (1ull << 63)
 
-#define PTE_ADDRMASK 0x000ffffffffff000ull
+#define PTE_ADDRMASK 0x000f'ffff'ffff'f000ull
 #define PTE_GETADDR(VALUE)  ((VALUE) & PTE_ADDRMASK)
 #define PTE_GETFLAGS(VALUE) ((VALUE) & ~PTE_ADDRMASK)
 
@@ -258,13 +257,14 @@ static inline void sti() { __asm__ volatile("sti"); }
 static inline void cli() { __asm__ volatile("cli"); }
 static inline void hlt() { __asm__ volatile("hlt"); }
 
-// @brief Set IP to a specific address without pushing the return address on the stack.
-static inline void jmp(void* addr) { __asm__ volatile("jmp *%0":: "r"(addr)); }
+// @brief Set IP to a specific address without pushing the return address on the
+// stack.
+static inline void jmp(void *addr) { __asm__ volatile("jmp *%0":: "r"(addr)); }
 
 // ================== Implementations ==================
 
-#define LAPIC_ALL_HARTS        0xFFEFFEFF
-#define LAPIC_ALL_HARTS_BUT_ME 0xFDEFDEFD
+#define LAPIC_ALL_HARTS        0xFFEF'FEFF
+#define LAPIC_ALL_HARTS_BUT_ME 0xFDEF'DEFD
 
 typedef struct {
     gdttss_t     gdttss;

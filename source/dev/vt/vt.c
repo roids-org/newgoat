@@ -92,7 +92,9 @@ static ngstatus_t vt_puts_unlocked(char *s) {
 }
 
 ngstatus_t vt_putc(uint32_t c) {
-    if (__atomic_load_n(&kabort_active, __ATOMIC_ACQUIRE)) return vt_putc_unlocked(c);
+    if (__atomic_load_n(&kabort_active, __ATOMIC_ACQUIRE)) {
+        return vt_putc_unlocked(c);
+    }
 
     scoped_spinlock_irqsr(&vt_spinlock);
     return vt_putc_unlocked(c);
@@ -100,7 +102,9 @@ ngstatus_t vt_putc(uint32_t c) {
 
 ngstatus_t vt_puts(char *s) {
     if (!s) return NGS_INVALID_PARAMETER;
-    if (__atomic_load_n(&kabort_active, __ATOMIC_ACQUIRE)) return vt_puts_unlocked(s);
+    if (__atomic_load_n(&kabort_active, __ATOMIC_ACQUIRE)) {
+        return vt_puts_unlocked(s);
+    }
 
     scoped_spinlock_irqsr(&vt_spinlock);
     return vt_puts_unlocked(s);

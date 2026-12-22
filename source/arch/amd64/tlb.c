@@ -17,7 +17,8 @@
 static spinlock_t tlb_lock = SPINLOCK_INIT;
 static uint32_t   tlb_ready_harts;
 
-// A new request is only published once every ready hart acknowledged the previous one.
+// A new request is only published once every ready hart acknowledged the
+// previous one.
 static struct {
     uintptr_t virt;
     size_t    size;
@@ -46,7 +47,8 @@ static mp_hart_amd64_t *tlb_current_hart() {
 static void tlb_service(mp_hart_amd64_t *hart) {
     if (!hart || !hart->tlb_ready) return;
 
-    auto generation = __atomic_load_n(&tlb_request.generation, __ATOMIC_ACQUIRE);
+    auto generation =
+        __atomic_load_n(&tlb_request.generation, __ATOMIC_ACQUIRE);
     if (generation == hart->tlb_generation) return;
 
     tlb_invalidate_local(tlb_request.virt, tlb_request.size);
@@ -81,7 +83,8 @@ void mmu_arch_invalidate_remote(uintptr_t virt, size_t size) {
     auto state = tlb_acquire(hart);
     _Defer spinlock_release_irqrestore(&tlb_lock, state);
 
-    auto others = __atomic_load_n(&tlb_ready_harts, __ATOMIC_RELAXED) - (self ? 1 : 0);
+    auto others = __atomic_load_n(&tlb_ready_harts, __ATOMIC_RELAXED) -
+                  (self ? 1 : 0);
     if (!others) return;
 
     auto generation = tlb_request.generation + 1;
@@ -92,16 +95,21 @@ void mmu_arch_invalidate_remote(uintptr_t virt, size_t size) {
     __atomic_store_n(&tlb_request.remaining, others, __ATOMIC_RELAXED);
     __atomic_store_n(&tlb_request.generation, generation, __ATOMIC_RELEASE);
 
-    if (lapic_ipi(LAPIC_ALL_HARTS_BUT_ME, TLB_SHOOTDOWN_VECTOR) != NGS_OK) kabort("Couldn't send the TLB shootdown IPI");
+    if (lapic_ipi(LAPIC_ALL_HARTS_BUT_ME, TLB_SHOOTDOWN_VECTOR) != NGS_OK) {
+        kabort("Couldn't send the TLB shootdown IPI");
+    }
 
-    while (__atomic_load_n(&tlb_request.remaining, __ATOMIC_ACQUIRE)) __asm__ volatile("pause");
+    while (__atomic_load_n(&tlb_request.remaining, __ATOMIC_ACQUIRE)) {
+        __asm__ volatile("pause");
+    }
 }
 
 ngstatus_t tlb_init() {
     return trap_register(TLB_SHOOTDOWN_VECTOR, tlb_shootdown_handler);
 }
 
-// The hart joins under the lock so that it is counted by either all or none of a request.
+// The hart joins under the lock so that it is counted by either all or none of
+// a request.
 void tlb_init_current_hart() {
     auto hart = tlb_current_hart();
     if (!hart || hart->tlb_ready) return;

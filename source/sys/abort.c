@@ -14,7 +14,9 @@ static bool kabort_started;
 // Only the first HART to abort prints anything.
 static bool kabort_begin() {
     trap_disable();
-    if (__atomic_exchange_n(&kabort_started, true, __ATOMIC_ACQ_REL)) return false;
+    if (__atomic_exchange_n(&kabort_started, true, __ATOMIC_ACQ_REL)) {
+        return false;
+    }
 
     __atomic_store_n(&kabort_active, true, __ATOMIC_RELEASE);
     return true;
@@ -27,7 +29,8 @@ static bool kabort_begin() {
 
 static void kabort_print_reason(const char *reason, va_list args) {
     klog_newline = false;
-    klcrit("The kernel encountered an unrecoverable error and can't continue: ");
+    klcrit(
+        "The kernel encountered an unrecoverable error and can't continue: ");
     klog_newline = true;
 
     vprintf(reason, args);
@@ -48,7 +51,8 @@ static void kabort_print_reason(const char *reason, va_list args) {
     kabort_halt();
 }
 
-[[noreturn]] void kabort_with_ctx(arch_context_t *ctx, const char *reason, ...) {
+[[noreturn]] void kabort_with_ctx(arch_context_t *ctx, const char *reason,
+                                  ...) {
     if (!kabort_begin()) kabort_halt();
 
     va_list args;

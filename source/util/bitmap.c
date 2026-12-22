@@ -163,7 +163,9 @@ uint64_t bitmap_find_run(
     if (start >= length) start = 0;
 
     uint64_t first = bitmap_align_up(start, alignment);
-    if (first == UINT64_MAX || first >= length) first = bitmap_align_up(0, alignment);
+    if (first == UINT64_MAX || first >= length) {
+        first = bitmap_align_up(0, alignment);
+    }
 
     if (first == UINT64_MAX || first >= length) return BITMAP_NO_BIT;
 

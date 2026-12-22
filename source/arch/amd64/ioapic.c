@@ -64,7 +64,10 @@ static void ioapic_write_redir(ioapic_t *dev, uint32_t pin, uint64_t val) {
 static ioapic_t *ioapic_for_gsi(uint32_t gsi) {
     for (size_t i = 0; i < ioapic_count; i++) {
         ioapic_t *dev = &ioapics[i];
-        if (gsi >= dev->gsi_base && (uint64_t)gsi < (uint64_t)dev->gsi_base + dev->redir_count) return dev;
+        if (gsi >= dev->gsi_base &&
+            (uint64_t)gsi < (uint64_t)dev->gsi_base + dev->redir_count) {
+            return dev;
+        }
     }
     return nullptr;
 }
@@ -97,11 +100,15 @@ static ngstatus_t ioapic_parse_madt(const acpi_madt_t *madt) {
 
     for (const uint8_t *p = start; p < end;) {
         auto entry = (const acpi_madt_entry_header_t *)p;
-        if (entry->length < sizeof(*entry) || p + entry->length > end) return NGS_CORRUPT;
+        if (entry->length < sizeof(*entry) || p + entry->length > end) {
+            return NGS_CORRUPT;
+        }
 
         switch (entry->type) {
             case ACPI_MADT_TYPE_IO_APIC:
-                if (entry->length < sizeof(acpi_madt_io_apic_t)) return NGS_CORRUPT;
+                if (entry->length < sizeof(acpi_madt_io_apic_t)) {
+                    return NGS_CORRUPT;
+                }
                 n_ioapics++;
                 break;
             case ACPI_MADT_TYPE_INTERRUPT_SOURCE_OVERRIDE:
@@ -166,7 +173,8 @@ static ngstatus_t ioapic_map(ioapic_t *dev) {
         return status;
     }
 
-    dev->mmio = (volatile uint32_t *)((uintptr_t)virt_page + (dev->phys_base - phys_page));
+    dev->mmio = (volatile uint32_t *)((uintptr_t)virt_page +
+                                      (dev->phys_base - phys_page));
     return NGS_OK;
 }
 
@@ -180,7 +188,9 @@ static ngstatus_t ioapic_set_gsi_mask(uint32_t gsi, bool masked) {
     scoped_spinlock_irqsr(&dev->lock);
 
     uint32_t low = ioapic_read(dev, reg);
-    ioapic_write(dev, reg, masked ? (low | (uint32_t)REDIR_MASK) : (low & ~(uint32_t)REDIR_MASK));
+    ioapic_write(dev, reg,
+                 masked ? (low | (uint32_t)REDIR_MASK)
+                        : (low & ~(uint32_t)REDIR_MASK));
     return NGS_OK;
 }
 
@@ -210,7 +220,8 @@ ngstatus_t ioapic_init() {
             return status;
         }
 
-        dev->redir_count = ((ioapic_read(dev, IOAPIC_REG_VER) >> 16) & 0xFFu) + 1u;
+        dev->redir_count = ((ioapic_read(dev, IOAPIC_REG_VER) >> 16) & 0xFFu) +
+                           1u;
         if (dev->redir_count > IOAPIC_MAX_PINS) {
             ioapic_free_tables();
             return NGS_CORRUPT;
@@ -218,21 +229,25 @@ ngstatus_t ioapic_init() {
 
         uint64_t end = (uint64_t)dev->gsi_base + dev->redir_count;
         for (size_t j = 0; j < i; j++) {
-            uint64_t o_end = (uint64_t)ioapics[j].gsi_base + ioapics[j].redir_count;
+            uint64_t o_end = (uint64_t)ioapics[j].gsi_base +
+                             ioapics[j].redir_count;
             if (dev->gsi_base < o_end && ioapics[j].gsi_base < end) {
                 ioapic_free_tables();
                 return NGS_CORRUPT;
             }
         }
 
-        for (uint32_t pin = 0; pin < dev->redir_count; pin++) ioapic_write_redir(dev, pin, REDIR_MASK);
+        for (uint32_t pin = 0; pin < dev->redir_count; pin++) {
+            ioapic_write_redir(dev, pin, REDIR_MASK);
+        }
     }
 
     ioapic_ready = true;
     return NGS_OK;
 }
 
-ngstatus_t ioapic_irq_to_gsi(uint8_t irq, uint32_t *out_gsi, uint16_t *out_flags) {
+ngstatus_t ioapic_irq_to_gsi(uint8_t irq, uint32_t *out_gsi,
+                             uint16_t *out_flags) {
     if (!out_gsi || !out_flags) return NGS_INVALID_PARAMETER;
     if (!ioapic_ready) return NGS_NOT_INITIALIZED;
 
@@ -250,9 +265,13 @@ ngstatus_t ioapic_irq_to_gsi(uint8_t irq, uint32_t *out_gsi, uint16_t *out_flags
     return ioapic_for_gsi(*out_gsi) ? NGS_OK : NGS_NOT_FOUND;
 }
 
-ngstatus_t ioapic_route_gsi(uint32_t gsi, uint8_t vector, uint32_t dest_apic_id, uint16_t flags, bool masked) {
+ngstatus_t ioapic_route_gsi(uint32_t gsi, uint8_t vector, uint32_t dest_apic_id,
+                            uint16_t flags, bool masked) {
     if (!ioapic_ready) return NGS_NOT_INITIALIZED;
-    if (vector < 0x20 || vector == TRAP_VECTOR_SPURIOUS || dest_apic_id > 0xFFu) return NGS_INVALID_PARAMETER;
+    if (vector < 0x20 || vector == TRAP_VECTOR_SPURIOUS ||
+        dest_apic_id > 0xFFu) {
+        return NGS_INVALID_PARAMETER;
+    }
 
     uint16_t pol = flags & ACPI_MADT_INTI_POLARITY_MASK;
     uint16_t trig = flags & ACPI_MADT_INTI_TRIGGER_MASK;
@@ -271,14 +290,28 @@ ngstatus_t ioapic_route_gsi(uint32_t gsi, uint8_t vector, uint32_t dest_apic_id,
     return NGS_OK;
 }
 
-ngstatus_t ioapic_route_irq(uint8_t irq, uint8_t vector, uint32_t dest_apic_id, bool masked) {
+ngstatus_t ioapic_route_irq(uint8_t irq, uint8_t vector, uint32_t dest_apic_id,
+                            bool masked) {
     uint32_t gsi;
     uint16_t flags;
     auto status = ioapic_irq_to_gsi(irq, &gsi, &flags);
-    return status == NGS_OK ? ioapic_route_gsi(gsi, vector, dest_apic_id, flags, masked) : status;
+    return status == NGS_OK
+               ? ioapic_route_gsi(gsi, vector, dest_apic_id, flags, masked)
+               : status;
 }
 
-ngstatus_t ioapic_mask_gsi(uint32_t gsi)   { return ioapic_set_gsi_mask(gsi, true); }
-ngstatus_t ioapic_unmask_gsi(uint32_t gsi) { return ioapic_set_gsi_mask(gsi, false); }
-ngstatus_t ioapic_mask_irq(uint8_t irq)    { return ioapic_set_irq_mask(irq, true); }
-ngstatus_t ioapic_unmask_irq(uint8_t irq)  { return ioapic_set_irq_mask(irq, false); }
+ngstatus_t ioapic_mask_gsi(uint32_t gsi) {
+    return ioapic_set_gsi_mask(gsi, true);
+}
+
+ngstatus_t ioapic_unmask_gsi(uint32_t gsi) {
+    return ioapic_set_gsi_mask(gsi, false);
+}
+
+ngstatus_t ioapic_mask_irq(uint8_t irq) {
+    return ioapic_set_irq_mask(irq, true);
+}
+
+ngstatus_t ioapic_unmask_irq(uint8_t irq) {
+    return ioapic_set_irq_mask(irq, false);
+}

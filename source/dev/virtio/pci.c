@@ -31,10 +31,14 @@ static void virtio_set_status(virtio_pci_t *dev, uint8_t bits) {
     dev->common->device_status = dev->common->device_status | bits;
 }
 
-static ngstatus_t virtio_map_cap(virtio_pci_t *dev, uint8_t cap_offset, volatile void **out) {
-    auto bar    = pcie_cfg_read8(dev->pci, cap_offset + offsetof(virtio_pci_cap_t, bar));
-    auto offset = pcie_cfg_read32(dev->pci, cap_offset + offsetof(virtio_pci_cap_t, offset));
-    auto length = pcie_cfg_read32(dev->pci, cap_offset + offsetof(virtio_pci_cap_t, length));
+static ngstatus_t virtio_map_cap(virtio_pci_t *dev, uint8_t cap_offset,
+                                 volatile void **out) {
+    auto bar =
+        pcie_cfg_read8(dev->pci, cap_offset + offsetof(virtio_pci_cap_t, bar));
+    auto offset = pcie_cfg_read32(
+        dev->pci, cap_offset + offsetof(virtio_pci_cap_t, offset));
+    auto length = pcie_cfg_read32(
+        dev->pci, cap_offset + offsetof(virtio_pci_cap_t, length));
 
     if (bar >= PCIE_BAR_COUNT || !length) return NGS_UNSUPPORTED;
     return pcie_map_bar_range(dev->pci, bar, offset, length, out);
@@ -43,27 +47,39 @@ static ngstatus_t virtio_map_cap(virtio_pci_t *dev, uint8_t cap_offset, volatile
 static ngstatus_t virtio_find_structures(virtio_pci_t *dev) {
     uint8_t cap = 0;
 
-    while (pcie_find_capability(dev->pci, PCIE_CAP_ID_VENDOR_SPECIFIC, cap, &cap) == NGS_OK) {
-        auto type = pcie_cfg_read8(dev->pci, cap + offsetof(virtio_pci_cap_t, cfg_type));
+    while (pcie_find_capability(dev->pci, PCIE_CAP_ID_VENDOR_SPECIFIC, cap,
+                                &cap) == NGS_OK) {
+        auto type = pcie_cfg_read8(dev->pci,
+                                   cap + offsetof(virtio_pci_cap_t, cfg_type));
         volatile void *ptr;
 
         switch (type) {
             case VIRTIO_PCI_CAP_COMMON_CFG:
-                if (!dev->common && virtio_map_cap(dev, cap, &ptr) == NGS_OK) dev->common = ptr;
+                if (!dev->common && virtio_map_cap(dev, cap, &ptr) == NGS_OK) {
+                    dev->common = ptr;
+                }
                 break;
 
             case VIRTIO_PCI_CAP_NOTIFY_CFG:
-                if (dev->notify || virtio_map_cap(dev, cap, &ptr) != NGS_OK) break;
+                if (dev->notify || virtio_map_cap(dev, cap, &ptr) != NGS_OK) {
+                    break;
+                }
                 dev->notify            = ptr;
-                dev->notify_multiplier = pcie_cfg_read32(dev->pci, cap + sizeof(virtio_pci_cap_t));
+                dev->notify_multiplier =
+                    pcie_cfg_read32(dev->pci, cap + sizeof(virtio_pci_cap_t));
                 break;
 
             case VIRTIO_PCI_CAP_ISR_CFG:
-                if (!dev->isr && virtio_map_cap(dev, cap, &ptr) == NGS_OK) dev->isr = ptr;
+                if (!dev->isr && virtio_map_cap(dev, cap, &ptr) == NGS_OK) {
+                    dev->isr = ptr;
+                }
                 break;
 
             case VIRTIO_PCI_CAP_DEVICE_CFG:
-                if (!dev->device_cfg && virtio_map_cap(dev, cap, &ptr) == NGS_OK) dev->device_cfg = ptr;
+                if (!dev->device_cfg &&
+                    virtio_map_cap(dev, cap, &ptr) == NGS_OK) {
+                    dev->device_cfg = ptr;
+                }
                 break;
 
             default:
@@ -71,7 +87,9 @@ static ngstatus_t virtio_find_structures(virtio_pci_t *dev) {
         }
     }
 
-    if (!dev->common || !dev->notify || !dev->isr) return NGS_EXEC_UNSUPPORTED_FMT;
+    if (!dev->common || !dev->notify || !dev->isr) {
+        return NGS_EXEC_UNSUPPORTED_FMT;
+    }
     return NGS_OK;
 }
 
@@ -90,14 +108,17 @@ ngstatus_t virtio_pci_init(pcie_device_t *pci, virtio_pci_t *out) {
     out->common->device_status = 0;
 
     auto spins = 0;
-    while (out->common->device_status != 0) if (++spins == VIRTIO_RESET_SPINS) return NGS_NOT_READY;
+    while (out->common->device_status != 0) {
+        if (++spins == VIRTIO_RESET_SPINS) return NGS_NOT_READY;
+    }
 
     virtio_set_status(out, VIRTIO_STATUS_ACKNOWLEDGE);
     virtio_set_status(out, VIRTIO_STATUS_DRIVER);
     return NGS_OK;
 }
 
-ngstatus_t virtio_pci_negotiate(virtio_pci_t *dev, uint64_t wanted, uint64_t *accepted) {
+ngstatus_t virtio_pci_negotiate(virtio_pci_t *dev, uint64_t wanted,
+                                uint64_t *accepted) {
     if (!dev) return NGS_INVALID_PARAMETER;
 
     auto common = dev->common;
@@ -130,7 +151,8 @@ ngstatus_t virtio_pci_negotiate(virtio_pci_t *dev, uint64_t wanted, uint64_t *ac
     return NGS_OK;
 }
 
-ngstatus_t virtio_pci_setup_queue(virtio_pci_t *dev, uint16_t index, uint16_t max_size, virtq_t *out) {
+ngstatus_t virtio_pci_setup_queue(virtio_pci_t *dev, uint16_t index,
+                                  uint16_t max_size, virtq_t *out) {
     if (!dev || !out) return NGS_INVALID_PARAMETER;
 
     auto common = dev->common;
@@ -173,7 +195,9 @@ ngstatus_t virtio_pci_setup_queue(virtio_pci_t *dev, uint16_t index, uint16_t ma
     virtio_write64(&common->queue_driver, phys + avail_offset);
     virtio_write64(&common->queue_device, phys + used_offset);
 
-    out->notify = (volatile uint16_t *)(dev->notify + (uint64_t)common->queue_notify_off * dev->notify_multiplier);
+    out->notify =
+        (volatile uint16_t *)(dev->notify + (uint64_t)common->queue_notify_off *
+                                                dev->notify_multiplier);
 
     common->queue_enable = 1;
     return NGS_OK;
@@ -187,11 +211,16 @@ void virtio_pci_fail(virtio_pci_t *dev) {
     virtio_set_status(dev, VIRTIO_STATUS_FAILED);
 }
 
-ngstatus_t virtq_submit(virtq_t *queue, const virtq_buffer_t *buffers, size_t count, uint16_t *head) {
+ngstatus_t virtq_submit(virtq_t *queue, const virtq_buffer_t *buffers,
+                        size_t count, uint16_t *head) {
     if (!queue || !buffers || !count) return NGS_INVALID_PARAMETER;
     if (count > queue->num_free) return NGS_OUT_OF_MEMORY;
 
-    for (size_t i = 1; i < count; i++) if (buffers[i - 1].writable && !buffers[i].writable) return NGS_INVALID_PARAMETER;
+    for (size_t i = 1; i < count; i++) {
+        if (buffers[i - 1].writable && !buffers[i].writable) {
+            return NGS_INVALID_PARAMETER;
+        }
+    }
 
     auto first = queue->free_head;
     auto desc  = first;
@@ -200,7 +229,8 @@ ngstatus_t virtq_submit(virtq_t *queue, const virtq_buffer_t *buffers, size_t co
         auto d = &queue->desc[desc];
         d->addr  = buffers[i].phys;
         d->len   = buffers[i].len;
-        d->flags = (buffers[i].writable ? VIRTQ_DESC_F_WRITE : 0) | (i + 1 < count ? VIRTQ_DESC_F_NEXT : 0);
+        d->flags = (buffers[i].writable ? VIRTQ_DESC_F_WRITE : 0) |
+                   (i + 1 < count ? VIRTQ_DESC_F_NEXT : 0);
 
         if (i + 1 < count) desc = d->next;
     }
@@ -215,7 +245,8 @@ ngstatus_t virtq_submit(virtq_t *queue, const virtq_buffer_t *buffers, size_t co
     queue->avail->idx = avail_idx + 1;
     virtio_barrier();
 
-    // VIRTIO_F_NOTIFICATION_DATA isn't negotiated: the notification is the queue index.
+    // VIRTIO_F_NOTIFICATION_DATA isn't negotiated: the notification is the
+    // queue index.
     *queue->notify = queue->index;
 
     if (head) *head = first;

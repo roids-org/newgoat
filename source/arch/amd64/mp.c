@@ -48,13 +48,13 @@ atomic_uint_fast64_t counter = 0;
         klwarn("Couldn't initialize LAPIC for HART %u.", hart->id);
         goto after_lapic_dependent_stuff;
     }
-    
+
     tlb_init_current_hart();
 
     auto status = time_init_current_hart();
-    if (status != NGS_OK) klwarn("Couldn't initialize time for HART %u: %s", 
+    if (status != NGS_OK) klwarn("Couldn't initialize time for HART %u: %s",
         hart->id, ngstatus_string(status));
-    
+
 after_lapic_dependent_stuff:
     klinfo("HART %u is now online.", hart->id);
 
@@ -74,9 +74,9 @@ ngstatus_t mp_arch_finish_register(mp_hart_t *hart) {
     memset(hart->prv_data, 0, sizeof(mp_hart_amd64_t));
 
     auto hart_amd64 = (mp_hart_amd64_t *)hart->prv_data;
-    hart_amd64->tss = 
-        hart->id 
-        ? &hart_amd64->gdttss.tss 
+    hart_amd64->tss =
+        hart->id
+        ? &hart_amd64->gdttss.tss
         : &gdttss_early()->tss;
 
     return NGS_OK;
@@ -99,7 +99,7 @@ ngstatus_t mp_bringup_harts() {
     if (!mp_current() || !mp_hart_count()) return NGS_NOT_INITIALIZED;
 
     struct limine_mp_response *response = mp_request.response;
-    if (!response || !response->cpus || !response->cpu_count) 
+    if (!response || !response->cpus || !response->cpu_count)
         return NGS_EXPECTATION_FAILED;
 
     if (mp_current_hwid() != response->bsp_lapic_id)
@@ -116,7 +116,7 @@ ngstatus_t mp_bringup_harts() {
         if (hart->lapic_id == response->bsp_lapic_id) continue;
 
         __atomic_store_n(
-            &hart->goto_address, mp_ap_entry_amd64, 
+            &hart->goto_address, mp_ap_entry_amd64,
             __ATOMIC_RELEASE
         );
 

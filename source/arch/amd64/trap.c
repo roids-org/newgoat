@@ -17,12 +17,18 @@ static spinlock_t trap_spinlock;
 
 // Names from the SDM, Vol. 3A, Table 7-1.
 static const char *const trap_exception_names[0x20] = {
-    "Divide error", "Debug exception", "NMI", "Breakpoint",
-    "Overflow", "BOUND range exceeded", "Invalid opcode", "Device not available",
-    "Double fault", "Coprocessor segment overrun", "Invalid TSS", "Segment not present",
-    "Stack-segment fault", "General protection", "Page fault", "Reserved",
-    "x87 FPU floating-point error", "Alignment check", "Machine check", "SIMD floating-point exception",
-    "Virtualization exception", "Control protection exception", "Reserved", "Reserved",
+    "Divide error", "Debug exception",
+    "NMI", "Breakpoint",
+    "Overflow", "BOUND range exceeded",
+    "Invalid opcode", "Device not available",
+    "Double fault", "Coprocessor segment overrun",
+    "Invalid TSS", "Segment not present",
+    "Stack-segment fault", "General protection",
+    "Page fault", "Reserved",
+    "x87 FPU floating-point error", "Alignment check",
+    "Machine check", "SIMD floating-point exception",
+    "Virtualization exception", "Control protection exception",
+    "Reserved", "Reserved",
     "Reserved", "Reserved", "Reserved", "Reserved",
     "Reserved", "Reserved", "Reserved", "Reserved",
 };
@@ -42,11 +48,14 @@ void trap_load_current_cpu() {
 ngstatus_t trap_init() {
     spinlock_init(&trap_spinlock);
 
-    for (int i = 0; i < 256; i++) idt[i] = (idt_entry_t)IDT_KINT_ENTRY(trap_stubs[i]);
+    for (int i = 0; i < 256; i++) {
+        idt[i] = (idt_entry_t)IDT_KINT_ENTRY(trap_stubs[i]);
+    }
 
     trap_load_idt();
 
-    // Interrupt 48 is a self-test to check if interrupts are working. If not, it will triple-fault the system.
+    // Interrupt 48 is a self-test to check if interrupts are working. If not,
+    // it will triple-fault the system.
     __asm("int $48");
     return NGS_OK;
 }
@@ -82,9 +91,12 @@ void trap(arch_context_t *regs) {
         return;
     }
 
-    if (regs->intno < 0x20) kabort_with_ctx(regs, "HART exception in kernel mode");
+    if (regs->intno < 0x20) {
+        kabort_with_ctx(regs, "HART exception in kernel mode");
+    }
 
-    // Without an EOI, the LAPIC would block every interrupt at this priority or lower.
+    // Without an EOI, the LAPIC would block every interrupt at this priority or
+    // lower.
     if (regs->intno != TRAP_VECTOR_SPURIOUS) {
         klwarn("Unhandled interrupt 0x%lx", regs->intno);
         lapic_eoi();

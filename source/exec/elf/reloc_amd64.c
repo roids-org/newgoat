@@ -4,7 +4,8 @@
 #include <ng/status.h>
 #include <stdint.h>
 
-static ngstatus_t elf_reloc_amd64_write64(const elf_reloc_t *reloc, uint64_t value) {
+static ngstatus_t elf_reloc_amd64_write64(const elf_reloc_t *reloc,
+                                          uint64_t value) {
     if (reloc->room < sizeof(value)) return NGS_EXEC_INVALID_FMT;
 
     // r_offset has no alignment guarantee.

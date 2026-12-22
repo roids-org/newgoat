@@ -22,6 +22,7 @@ typedef struct {
     uint32_t unicode_map_size;
 } psf_font_t;
 
-bool psf_load(psf_font_t *font, const uint8_t *data, size_t size, psf_alloc_t alloc);
+bool psf_load(psf_font_t *font, const uint8_t *data, size_t size,
+              psf_alloc_t alloc);
 uint32_t psf_glyph_for_codepoint(const psf_font_t *font, uint32_t codepoint);
 const uint8_t *psf_glyph_bitmap(const psf_font_t *font, uint32_t glyph);

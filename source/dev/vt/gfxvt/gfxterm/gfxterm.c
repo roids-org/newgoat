@@ -19,7 +19,9 @@ static uint32_t gfxterm_pack_color(const gfxterm_t *term, uint32_t rgb) {
 }
 
 uint32_t gfxterm_ansi_color(const gfxterm_t *term, unsigned idx, bool bright) {
-    if (idx < 8) return bright ? term->ansi_bright_colors[idx] : term->ansi_colors[idx];
+    if (idx < 8) {
+        return bright ? term->ansi_bright_colors[idx] : term->ansi_colors[idx];
+    }
     return term->default_fg;
 }
 
@@ -40,13 +42,16 @@ uint32_t gfxterm_256_color(const gfxterm_t *term, uint32_t n) {
     return (gray << 16) | (gray << 8) | gray;
 }
 
-static void gfxterm_put_pixel(const gfxterm_t *term, size_t x, size_t y, uint32_t packed) {
+static void gfxterm_put_pixel(const gfxterm_t *term, size_t x, size_t y,
+                              uint32_t packed) {
     if (x >= term->fb.width || y >= term->fb.height) return;
-    volatile uint32_t *row = (volatile uint32_t *)((uint8_t *)term->fb.address + y * term->fb.pitch);
+    volatile uint32_t *row =
+        (volatile uint32_t *)((uint8_t *)term->fb.address + y * term->fb.pitch);
     row[x] = packed;
 }
 
-static void gfxterm_draw_cell(gfxterm_t *term, size_t cx, size_t cy, const gfxterm_cell_t *cell) {
+static void gfxterm_draw_cell(gfxterm_t *term, size_t cx, size_t cy,
+                              const gfxterm_cell_t *cell) {
     if (!term || !term->font || cx >= term->cols || cy >= term->rows) return;
 
     uint32_t fg = cell->fg;
@@ -77,8 +82,12 @@ static void gfxterm_draw_cell(gfxterm_t *term, size_t cx, size_t cy, const gfxte
 }
 
 static void gfxterm_draw_cursor(gfxterm_t *term, bool visible) {
-    if (!term || !term->font || term->cursor_x >= term->cols || term->cursor_y >= term->rows) return;
-    gfxterm_cell_t cell = term->cells[term->cursor_y * term->cols + term->cursor_x];
+    if (!term || !term->font || term->cursor_x >= term->cols ||
+        term->cursor_y >= term->rows) {
+        return;
+    }
+    gfxterm_cell_t cell =
+        term->cells[term->cursor_y * term->cols + term->cursor_x];
     gfxterm_draw_cell(term, term->cursor_x, term->cursor_y, &cell);
     if (!visible) return;
 
@@ -89,10 +98,13 @@ static void gfxterm_draw_cursor(gfxterm_t *term, bool visible) {
     size_t px = term->cursor_x * term->font->width;
     size_t py = term->cursor_y * term->font->height;
 
-    for (size_t y = 0; y < term->font->height; y++) gfxterm_put_pixel(term, px, py + y, fg_packed);
+    for (size_t y = 0; y < term->font->height; y++) {
+        gfxterm_put_pixel(term, px, py + y, fg_packed);
+    }
 }
 
-static void gfxterm_fill_cells(gfxterm_t *term, size_t start, size_t count, uint32_t glyph) {
+static void gfxterm_fill_cells(gfxterm_t *term, size_t start, size_t count,
+                               uint32_t glyph) {
     for (size_t i = 0; i < count; i++) {
         term->cells[start + i].glyph = glyph;
         term->cells[start + i].fg = term->current_fg;
@@ -100,10 +112,13 @@ static void gfxterm_fill_cells(gfxterm_t *term, size_t start, size_t count, uint
     }
 }
 
-static void gfxterm_redraw_range(gfxterm_t *term, size_t start_row, size_t end_row) {
+static void gfxterm_redraw_range(gfxterm_t *term, size_t start_row,
+                                 size_t end_row) {
     if (end_row > term->rows) end_row = term->rows;
     for (size_t y = start_row; y < end_row; y++) {
-        for (size_t x = 0; x < term->cols; x++) gfxterm_draw_cell(term, x, y, &term->cells[y * term->cols + x]);
+        for (size_t x = 0; x < term->cols; x++) {
+            gfxterm_draw_cell(term, x, y, &term->cells[y * term->cols + x]);
+        }
     }
 }
 
@@ -153,7 +168,9 @@ void gfxterm_clear_line(gfxterm_t *term, int mode) {
     gfxterm_fill_cells(term, begin, count, space);
     for (size_t x = 0; x < term->cols; x++) {
         size_t idx = start + x;
-        if (idx >= begin && idx < begin + count) gfxterm_draw_cell(term, x, row, &term->cells[idx]);
+        if (idx >= begin && idx < begin + count) {
+            gfxterm_draw_cell(term, x, row, &term->cells[idx]);
+        }
     }
 }
 
@@ -165,15 +182,18 @@ static void gfxterm_scroll_up(gfxterm_t *term, size_t n) {
     }
 
     size_t cell_move = (term->rows - n) * term->cols;
-    memmove(term->cells, term->cells + n * term->cols, cell_move * sizeof(gfxterm_cell_t));
-    gfxterm_fill_cells(term, cell_move, n * term->cols, psf_glyph_for_codepoint(term->font, ' '));
+    memmove(term->cells, term->cells + n * term->cols,
+            cell_move * sizeof(gfxterm_cell_t));
+    gfxterm_fill_cells(term, cell_move, n * term->cols,
+                       psf_glyph_for_codepoint(term->font, ' '));
 
     size_t pixel_n = n * term->font->height;
     size_t pixel_h = term->rows * term->font->height;
     if (pixel_n < term->fb.height) {
         size_t bytes_per_row = term->fb.pitch;
         uint8_t *base = (uint8_t *)term->fb.address;
-        memmove(base, base + pixel_n * bytes_per_row, (pixel_h - pixel_n) * bytes_per_row);
+        memmove(base, base + pixel_n * bytes_per_row,
+                (pixel_h - pixel_n) * bytes_per_row);
     }
     gfxterm_redraw_range(term, term->rows - n, term->rows);
 }
@@ -250,7 +270,10 @@ static void gfxterm_handle_utf8(gfxterm_t *term, uint8_t b) {
     if (term->utf8_remaining == 0) {
         uint32_t cp = term->utf8_cp;
         term->state = GFXTERM_STATE_NORMAL;
-        if (cp < term->utf8_min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) cp = 0xFFFD;
+        if (cp < term->utf8_min || cp > 0x10'FFFF ||
+            (cp >= 0xD800 && cp <= 0xDFFF)) {
+            cp = 0xFFFD;
+        }
         gfxterm_put_codepoint(term, cp);
     }
 }
@@ -272,7 +295,10 @@ static void gfxterm_handle_byte(gfxterm_t *term, uint8_t b) {
     }
 
     if (b < 0x80) {
-        if (b >= 0x20 || b == '\n' || b == '\r' || b == '\t' || b == '\b' || b == '\v' || b == '\f') gfxterm_put_codepoint(term, b);
+        if (b >= 0x20 || b == '\n' || b == '\r' || b == '\t' || b == '\b' ||
+            b == '\v' || b == '\f') {
+            gfxterm_put_codepoint(term, b);
+        }
         return;
     }
 
@@ -294,7 +320,7 @@ static void gfxterm_handle_byte(gfxterm_t *term, uint8_t b) {
         term->state = GFXTERM_STATE_UTF8;
         term->utf8_cp = b & 0x07;
         term->utf8_remaining = 3;
-        term->utf8_min = 0x10000;
+        term->utf8_min = 0x1'0000;
         return;
     }
 
@@ -311,7 +337,10 @@ bool gfxterm_init(
     uint32_t default_fg,
     uint32_t default_bg
 ) {
-    if (!term || !font || !alloc.malloc || !fb.address || !font->width || !font->height) return false;
+    if (!term || !font || !alloc.malloc || !fb.address || !font->width ||
+        !font->height) {
+        return false;
+    }
     memset(term, 0, sizeof(*term));
 
     term->fb = fb;
@@ -331,7 +360,8 @@ bool gfxterm_init(
 
     for (size_t i = 0; i < 8; i++) {
         term->ansi_colors[i] = ansi_colors ? ansi_colors[i] : 0;
-        term->ansi_bright_colors[i] = ansi_bright_colors ? ansi_bright_colors[i] : term->ansi_colors[i];
+        term->ansi_bright_colors[i] = ansi_bright_colors ? ansi_bright_colors[i]
+                                                         : term->ansi_colors[i];
     }
 
     term->cols = fb.width / font->width;

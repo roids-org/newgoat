@@ -33,7 +33,7 @@ void *memmove(void *dest, const void *src, size_t n) {
     } else if ((uintptr_t)src < (uintptr_t)dest) {
         for (size_t i = n; i > 0; i--) pdest[i-1] = psrc[i-1];
     }
-    
+
     return dest;
 }
 
@@ -48,9 +48,8 @@ int memcmp(const void *s1, const void *s2, size_t n) {
     return 0;
 }
 
-
-
-volatile void *memcpy_volatile(volatile void *dest, const volatile void *src, size_t n) {
+volatile void *memcpy_volatile(volatile void *dest, const volatile void *src,
+                               size_t n) {
     volatile uint8_t *pdest = dest;
     const volatile uint8_t *psrc = src;
 
@@ -67,7 +66,8 @@ volatile void *memset_volatile(volatile void *s, int c, size_t n) {
     return s;
 }
 
-volatile void *memmove_volatile(volatile void *dest, const volatile void *src, size_t n) {
+volatile void *memmove_volatile(volatile void *dest, const volatile void *src,
+                                size_t n) {
     volatile uint8_t *pdest = dest;
     const volatile uint8_t *psrc = src;
 
@@ -80,7 +80,8 @@ volatile void *memmove_volatile(volatile void *dest, const volatile void *src, s
     return dest;
 }
 
-int memcmp_volatile(const volatile void *s1, const volatile void *s2, size_t n) {
+int memcmp_volatile(const volatile void *s1, const volatile void *s2,
+                    size_t n) {
     const volatile uint8_t *p1 = s1;
     const volatile uint8_t *p2 = s2;
 

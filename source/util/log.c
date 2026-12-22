@@ -17,7 +17,8 @@ const char *loglevel_str[LL_MAX] = {
 bool klog_newline = true;
 static spinlock_t klog_spinlock = SPINLOCK_INIT;
 
-static void klog_print(loglevel_t level, const char *component, const char *msg, va_list v) {
+static void klog_print(loglevel_t level, const char *component, const char *msg,
+                       va_list v) {
     printf("\x1b[1m%s: [%s] ",
         component,
         loglevel_str[level]);
@@ -29,7 +30,8 @@ static void klog_print(loglevel_t level, const char *component, const char *msg,
     if (klog_newline) printf("\n");
 }
 
-void vklog(loglevel_t level, const char *component, const char *msg, va_list v) {
+void vklog(loglevel_t level, const char *component, const char *msg,
+           va_list v) {
     if (__atomic_load_n(&kabort_active, __ATOMIC_ACQUIRE)) {
         klog_print(level, component, msg, v);
         return;

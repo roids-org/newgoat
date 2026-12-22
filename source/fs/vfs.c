@@ -10,7 +10,8 @@ vnode_t      *vn_root;
 vfs_fstype_t *vfs_fstypes_head;
 vfs_fstype_t *vfs_fstypes_tail;
 
-static ngstatus_t vfs_root_lookup(vnode_t *, const char *, vnode_t **, const cred_t *) {
+static ngstatus_t vfs_root_lookup(vnode_t *, const char *, vnode_t **,
+                                  const cred_t *) {
     return NGS_NOT_FOUND;
 }
 static struct vnops vfs_root_ops = { .vn_lookup = vfs_root_lookup };
@@ -55,11 +56,11 @@ void vfs_unregister_fs(vfs_fstype_t *type) {
     type->next = nullptr;
 }
 
-ngstatus_t vfs_mount(const char type[15], vnode_t *tgt, 
+ngstatus_t vfs_mount(const char type[15], vnode_t *tgt,
     const vfs_source_t *source, const cred_t *cred) {
 
-    if (!tgt || tgt->v_vfsmountedhere  || 
-        tgt->v_type != VNODE_DIRECTORY || 
+    if (!tgt || tgt->v_vfsmountedhere  ||
+        tgt->v_type != VNODE_DIRECTORY ||
         !source || !cred || !strisvalid(type, 16))
         return NGS_INVALID_PARAMETER;
 
@@ -76,26 +77,26 @@ ngstatus_t vfs_mount(const char type[15], vnode_t *tgt,
         t = t->next;
     }
 
-    if (!found) { 
+    if (!found) {
         vnode_put(tgt);
-        return NGS_NOT_FOUND; 
+        return NGS_NOT_FOUND;
     }
 
     vfs_t *vfs;
     auto status = pmm_alloc_bytes(sizeof(vfs_t), (void**)&vfs);
-    if (status != NGS_OK) { 
+    if (status != NGS_OK) {
         vnode_put(tgt);
-        return status; 
+        return status;
     }
     vfs = hhdmptr(vfs);
     memzero_explicit(vfs, sizeof(vfs_t));
     vfs->vfs_op = t->ops;
 
     status = vfs->vfs_op->vfs_mount(vfs, source);
-    if (status != NGS_OK) { 
+    if (status != NGS_OK) {
         vnode_put(tgt);
         pmm_free_bytes(physptr(vfs), sizeof(vfs_t));
-        return status; 
+        return status;
     }
 
     tgt->v_vfsmountedhere = vfs;
@@ -109,7 +110,8 @@ void vnode_get(vnode_t *v) {
 }
 
 void vnode_put(vnode_t *v) {
-    if (__atomic_sub_fetch(&v->v_refcount, 1, __ATOMIC_ACQ_REL) == 0 && v->v_op->vn_inactive)
+    if (__atomic_sub_fetch(&v->v_refcount, 1, __ATOMIC_ACQ_REL) == 0 &&
+        v->v_op->vn_inactive)
         v->v_op->vn_inactive(v);
 }
 
@@ -134,36 +136,37 @@ static ngstatus_t vfs_cross_mounts(vnode_t **v) {
 }
 
 static ngstatus_t vfs_lookup_step(vnode_t *dir,
-    const char *name, 
-    const cred_t *cred, 
+    const char *name,
+    const cred_t *cred,
     vnode_t **out) {
-    
+
     if (dir->v_type != VNODE_DIRECTORY) return NGS_NOT_FOUND;
     if (!dir->v_op->vn_lookup) return NGS_NOT_IMPLEMENTED;
 
     vnode_t *next;
-    auto status =dir->v_op->vn_lookup(dir, 
-        name, &next, 
+    auto status =dir->v_op->vn_lookup(dir,
+        name, &next,
         cred);
-    if (status != NGS_OK) 
+    if (status != NGS_OK)
         return status;
 
     status = vfs_cross_mounts(&next);
-    if (status != NGS_OK) 
+    if (status != NGS_OK)
         return status;
 
     *out = next;
     return NGS_OK;
 }
 
-ngstatus_t vfs_lookup(vnode_t *parent, const char *path, const cred_t *cred, vnode_t **out) {
+ngstatus_t vfs_lookup(vnode_t *parent, const char *path, const cred_t *cred,
+                      vnode_t **out) {
     if (!path || !cred || !out) return NGS_INVALID_PARAMETER;
     if (!path[0]) return NGS_NOT_FOUND;
     if (path[0] == VFS_PATH_SEPARATOR) parent = vn_root;
     if (!parent) return NGS_INVALID_PARAMETER;
 
     auto copy = strdup(path);
-    if (!copy) 
+    if (!copy)
         return NGS_FAILURE;
     auto copy_size = strlen(path) + 1;
     defer { pmm_free_bytes(physptr(copy), copy_size); }
@@ -174,23 +177,23 @@ ngstatus_t vfs_lookup(vnode_t *parent, const char *path, const cred_t *cred, vno
     if (cross_status != NGS_OK) return cross_status;
 
     auto save = (char*)nullptr;
-    auto name = strtok_r(copy, 
-        VFS_PATH_SEPARATOR_STR, 
+    auto name = strtok_r(copy,
+        VFS_PATH_SEPARATOR_STR,
         &save);
 
     for (;name;) {
         vnode_t *next;
-        auto status = vfs_lookup_step(node, 
-            name, cred, 
+        auto status = vfs_lookup_step(node,
+            name, cred,
             &next);
         vnode_put(node);
-        
-        if (status != NGS_OK) 
+
+        if (status != NGS_OK)
             return status;
 
         node = next;
-        name = strtok_r(nullptr, 
-            VFS_PATH_SEPARATOR_STR, 
+        name = strtok_r(nullptr,
+            VFS_PATH_SEPARATOR_STR,
             &save);
     }
 
@@ -198,17 +201,17 @@ ngstatus_t vfs_lookup(vnode_t *parent, const char *path, const cred_t *cred, vno
     return NGS_OK;
 }
 
-ngstatus_t vfs_open(vnode_t *parent, 
-    const char   *path, 
+ngstatus_t vfs_open(vnode_t *parent,
+    const char   *path,
     int           flags,
     const cred_t *cred,
     vnode_t     **out) {
-    
-    if (!path || !cred || !out) 
+
+    if (!path || !cred || !out)
         return NGS_INVALID_PARAMETER;
 
     if (path[0] == VFS_PATH_SEPARATOR) parent = vn_root;
-    
+
     if (!parent || parent->v_type != VNODE_DIRECTORY)
         return NGS_INVALID_PARAMETER;
 
@@ -217,7 +220,6 @@ ngstatus_t vfs_open(vnode_t *parent,
     if (status != NGS_OK)
         return status;
 
-    
     if (!vn->v_op->vn_open) goto end;
 
     status = vn->v_op->vn_open(vn, flags, cred);

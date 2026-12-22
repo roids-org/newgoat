@@ -81,7 +81,8 @@ static ngstatus_t cpio_alloc(size_t size, void **out) {
     return NGS_OK;
 }
 
-static ngstatus_t cpio_node_new(cpio_mount_t *mount, cpio_node_t *parent, const char *name, size_t name_length,
+static ngstatus_t cpio_node_new(cpio_mount_t *mount, cpio_node_t *parent,
+                                const char *name, size_t name_length,
                                 cpio_node_t **out) {
     cpio_node_t *node;
     auto status = cpio_alloc(sizeof(cpio_node_t), (void **)&node);
@@ -123,32 +124,43 @@ static void cpio_free_all(cpio_mount_t *mount) {
     }
 }
 
-static cpio_node_t *cpio_find_child(cpio_node_t *dir, const char *name, size_t name_length) {
+static cpio_node_t *cpio_find_child(cpio_node_t *dir, const char *name,
+                                    size_t name_length) {
     for (auto child = dir->child; child; child = child->sibling)
-        if (child->name_length == name_length && !memcmp(child->name, name, name_length)) return child;
+        if (child->name_length == name_length &&
+            !memcmp(child->name, name, name_length)) {
+            return child;
+        }
     return nullptr;
 }
 
-static ngstatus_t cpio_parse_entry(const uint8_t *archive, size_t size, size_t offset, cpio_entry_t *out,
+static ngstatus_t cpio_parse_entry(const uint8_t *archive, size_t size,
+                                   size_t offset, cpio_entry_t *out,
                                    size_t *out_next) {
     if (size - offset < CPIO_HEADER_SIZE) return NGS_CORRUPT;
 
     auto header = (const char *)archive + offset;
-    if (memcmp(header, "070701", 6) && memcmp(header, "070702", 6)) return NGS_CORRUPT;
+    if (memcmp(header, "070701", 6) && memcmp(header, "070702", 6)) {
+        return NGS_CORRUPT;
+    }
 
     uint32_t fields[13];
     for (size_t i = 0; i < _Countof(fields); i++)
         if (!cpio_hex(header + 6 + i * 8, &fields[i])) return NGS_CORRUPT;
 
     uint32_t name_size = fields[11];
-    if (!name_size || name_size > size - offset - CPIO_HEADER_SIZE) return NGS_CORRUPT;
+    if (!name_size || name_size > size - offset - CPIO_HEADER_SIZE) {
+        return NGS_CORRUPT;
+    }
 
     auto path = header + CPIO_HEADER_SIZE;
     if (path[name_size - 1] != '\0') return NGS_CORRUPT;
 
     auto data_offset = cpio_align4(offset + CPIO_HEADER_SIZE + name_size);
     uint32_t file_size = fields[6];
-    if (data_offset > size || file_size > size - data_offset) return NGS_CORRUPT;
+    if (data_offset > size || file_size > size - data_offset) {
+        return NGS_CORRUPT;
+    }
 
     *out = (cpio_entry_t) {
         .ino   = fields[0],
@@ -165,7 +177,8 @@ static ngstatus_t cpio_parse_entry(const uint8_t *archive, size_t size, size_t o
     return NGS_OK;
 }
 
-static void cpio_set_attrs(cpio_node_t *node, const cpio_entry_t *entry, vnode_type_t type) {
+static void cpio_set_attrs(cpio_node_t *node, const cpio_entry_t *entry,
+                           vnode_type_t type) {
     auto time = (date_ns_t) { .seconds = entry->mtime };
 
     node->vnode.v_type = type;
@@ -186,13 +199,20 @@ static void cpio_set_attrs(cpio_node_t *node, const cpio_entry_t *entry, vnode_t
     node->data = entry->data;
 }
 
-// One link of a set carries the data and the others have a size of 0. Which one depends on the archiver.
+// One link of a set carries the data and the others have a size of 0. Which one
+// depends on the archiver.
 static void cpio_share_hard_links(cpio_mount_t *mount) {
     for (auto node = mount->all; node; node = node->next) {
-        if (node->attrs.va_type != VNODE_REGULAR || node->attrs.va_size || node->attrs.va_nlink < 2) continue;
+        if (node->attrs.va_type != VNODE_REGULAR || node->attrs.va_size ||
+            node->attrs.va_nlink < 2) {
+            continue;
+        }
 
         for (auto other = mount->all; other; other = other->next) {
-            if (other->attrs.va_type != VNODE_REGULAR || other->attrs.va_ino != node->attrs.va_ino) continue;
+            if (other->attrs.va_type != VNODE_REGULAR ||
+                other->attrs.va_ino != node->attrs.va_ino) {
+                continue;
+            }
             if (!other->attrs.va_size) continue;
 
             node->data            = other->data;
@@ -241,7 +261,10 @@ static ngstatus_t cpio_insert(cpio_mount_t *mount, const cpio_entry_t *entry) {
 
         auto node = cpio_find_child(dir, path, length);
         if (last) {
-            if (node && (node->attrs.va_type != VNODE_DIRECTORY || type != VNODE_DIRECTORY)) return NGS_CORRUPT;
+            if (node && (node->attrs.va_type != VNODE_DIRECTORY ||
+                         type != VNODE_DIRECTORY)) {
+                return NGS_CORRUPT;
+            }
             if (!node) {
                 auto status = cpio_node_new(mount, dir, path, length, &node);
                 if (status != NGS_OK) return status;
@@ -302,7 +325,8 @@ static ngstatus_t cpio_root(vfs_t *vfs, vnode_t **out) {
     return NGS_OK;
 }
 
-static ngstatus_t cpio_lookup(vnode_t *v, const char *name, vnode_t **out, const cred_t *) {
+static ngstatus_t cpio_lookup(vnode_t *v, const char *name, vnode_t **out,
+                              const cred_t *) {
     cpio_node_t *dir = v->vn_pdata;
     cpio_node_t *node;
 
@@ -317,13 +341,15 @@ static ngstatus_t cpio_lookup(vnode_t *v, const char *name, vnode_t **out, const
     return NGS_OK;
 }
 
-static ngstatus_t cpio_getattr(vnode_t *v, vnode_attrs_t *attrs, const cred_t *) {
+static ngstatus_t cpio_getattr(vnode_t *v, vnode_attrs_t *attrs,
+                               const cred_t *) {
     cpio_node_t *node = v->vn_pdata;
     *attrs = node->attrs;
     return NGS_OK;
 }
 
-// Copies into the buffers after the part already filled, and moves remaining but not off.
+// Copies into the buffers after the part already filled, and moves remaining
+// but not off.
 static void cpio_iop_copy(iop_t *iop, const void *src, size_t count) {
     size_t total = 0;
     for (size_t i = 0; i < iop->veccnt; i++) total += iop->vec[i].length;
@@ -364,11 +390,12 @@ static ngstatus_t cpio_rdwr(vnode_t *v, iop_t *iop, uint64_t, const cred_t *) {
     return NGS_OK;
 }
 
-// Entry 0 is ".", entry 1 is "..", and the children follow. iop->off is the index of the next entry.
-static ngstatus_t cpio_readdir(vnode_t *v, 
-    iop_t *iop, 
+// Entry 0 is ".", entry 1 is "..", and the children follow. iop->off is the
+// index of the next entry.
+static ngstatus_t cpio_readdir(vnode_t *v,
+    iop_t *iop,
     const cred_t *) {
-    
+
     if (v->v_type != VNODE_DIRECTORY) return NGS_INVALID_PARAMETER;
     if (iop->write) return NGS_INVALID_PARAMETER;
     if (iop->userland) return NGS_NOT_IMPLEMENTED;
@@ -399,7 +426,9 @@ static ngstatus_t cpio_readdir(vnode_t *v,
         }
 
         size_t record = vfs_dirent_size(name_length);
-        if (record > iop->remaining) return written ? NGS_OK : NGS_INVALID_PARAMETER;
+        if (record > iop->remaining) {
+            return written ? NGS_OK : NGS_INVALID_PARAMETER;
+        }
 
         vfs_dirent_t header = {
             .ino    = node->attrs.va_ino,
@@ -410,7 +439,8 @@ static ngstatus_t cpio_readdir(vnode_t *v,
 
         cpio_iop_copy(iop, &header, offsetof(vfs_dirent_t, name));
         cpio_iop_copy(iop, name, name_length);
-        cpio_iop_copy(iop, zeros, record - offsetof(vfs_dirent_t, name) - name_length);
+        cpio_iop_copy(iop, zeros,
+                      record - offsetof(vfs_dirent_t, name) - name_length);
 
         if (iop->off >= 2) child = child->sibling;
         iop->off++;
@@ -428,7 +458,6 @@ vfsops_t cpio_vfsops = {
     .vfs_mount = cpio_mount,
     .vfs_root  = cpio_root,
 };
-
 
 vfs_fstype_t cpio_vfsfstype = {
     .name = "cpio",

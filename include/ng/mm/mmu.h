@@ -7,8 +7,8 @@
 #include <stddef.h>
 
 #define PAGE_SIZE_4K 0x1000ull
-#define PAGE_SIZE_2M 0x200000ull
-#define PAGE_SIZE_1G 0x40000000ull
+#define PAGE_SIZE_2M 0x20'0000ull
+#define PAGE_SIZE_1G 0x4000'0000ull
 
 typedef struct {
     void *ptr;
@@ -43,24 +43,34 @@ ngstatus_t mmu_pm_new(pagemap_t **out_pm);
 ngstatus_t mmu_pm_destroy(pagemap_t *pm);
 ngstatus_t mmu_pm_activate(pagemap_t *pm);
 
-// Do not call the 2 functions below directly. Use instead pm_new & pm_activate, respectively.
+// Do not call the 2 functions below directly. Use instead pm_new & pm_activate,
+// respectively.
 ngstatus_t mmu_pm_postinit(pagemap_t *pm);
 ngstatus_t mmu_pm_arch_activate(pagemap_t *pm);
 
-ngstatus_t mmu_map_single(pagemap_t *pm, uintptr_t virt, uintptr_t phys, mmap_prot_t prot, mmap_cache_t cache, mmu_size_t size);
-ngstatus_t mmu_map_region(pagemap_t *pm, uintptr_t virtbase, uintptr_t physbase, mmap_prot_t prot, mmap_cache_t cache, size_t size);
+ngstatus_t mmu_map_single(pagemap_t *pm, uintptr_t virt, uintptr_t phys,
+                          mmap_prot_t prot, mmap_cache_t cache,
+                          mmu_size_t size);
+ngstatus_t mmu_map_region(pagemap_t *pm, uintptr_t virtbase, uintptr_t physbase,
+                          mmap_prot_t prot, mmap_cache_t cache, size_t size);
 
-ngstatus_t mmu_arch_map_single(pagemap_t *pm, uintptr_t virt, uintptr_t phys, mmap_prot_t prot, mmap_cache_t cache, mmu_size_t size, bool *out_replaced);
+ngstatus_t mmu_arch_map_single(pagemap_t *pm, uintptr_t virt, uintptr_t phys,
+                               mmap_prot_t prot, mmap_cache_t cache,
+                               mmu_size_t size, bool *out_replaced);
 
 ngstatus_t mmu_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size);
 ngstatus_t mmu_unmap_region(pagemap_t *pm, uintptr_t virtbase, size_t size);
-ngstatus_t mmu_arch_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size);
+ngstatus_t mmu_arch_unmap_single(pagemap_t *pm, uintptr_t virt,
+                                 mmu_size_t size);
 
 // Translates virt, and gives the permissions every paging level grants it.
-ngstatus_t mmu_lookup(pagemap_t *pm, uintptr_t virt, uintptr_t *out_phys, mmap_prot_t *out_prot);
+ngstatus_t mmu_lookup(pagemap_t *pm, uintptr_t virt, uintptr_t *out_phys,
+                      mmap_prot_t *out_prot);
 
 void mmu_arch_invalidate_remote(uintptr_t virt, size_t size);
 
 static inline size_t mmu_page_bytes(mmu_size_t size) {
-    return size == size_1g ? PAGE_SIZE_1G : size == size_2m ? PAGE_SIZE_2M : PAGE_SIZE_4K;
+    return size == size_1g   ? PAGE_SIZE_1G
+           : size == size_2m ? PAGE_SIZE_2M
+                             : PAGE_SIZE_4K;
 }

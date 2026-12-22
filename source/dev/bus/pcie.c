@@ -61,9 +61,13 @@ void pcie_cfg_write32(pcie_device_t *dev, uint16_t offset, uint32_t value) {
     *(volatile uint32_t *)pcie_cfg_ptr(dev, offset) = value;
 }
 
-ngstatus_t pcie_find_capability(pcie_device_t *dev, uint8_t id, uint8_t start, uint8_t *out) {
+ngstatus_t pcie_find_capability(pcie_device_t *dev, uint8_t id, uint8_t start,
+                                uint8_t *out) {
     if (!dev || !out) return NGS_INVALID_PARAMETER;
-    if (!(pcie_cfg_read16(dev, PCIE_CFG_STATUS) & PCIE_STATUS_CAPABILITIES_LIST)) return NGS_NOT_FOUND;
+    if (!(pcie_cfg_read16(dev, PCIE_CFG_STATUS) &
+          PCIE_STATUS_CAPABILITIES_LIST)) {
+        return NGS_NOT_FOUND;
+    }
 
     uint8_t offset = start
         ? pcie_cfg_read8(dev, start + 1) & ~3
@@ -84,10 +88,12 @@ ngstatus_t pcie_find_capability(pcie_device_t *dev, uint8_t id, uint8_t start, u
 }
 
 void pcie_enable(pcie_device_t *dev, uint16_t command_bits) {
-    pcie_cfg_write16(dev, PCIE_CFG_COMMAND, pcie_cfg_read16(dev, PCIE_CFG_COMMAND) | command_bits);
+    pcie_cfg_write16(dev, PCIE_CFG_COMMAND,
+                     pcie_cfg_read16(dev, PCIE_CFG_COMMAND) | command_bits);
 }
 
-static ngstatus_t pcie_map_mmio(uint64_t phys, uint64_t length, volatile void **out) {
+static ngstatus_t pcie_map_mmio(uint64_t phys, uint64_t length,
+                                volatile void **out) {
     auto page   = align_down(phys, PAGE_SIZE_4K);
     auto offset = phys - page;
     auto size   = align_up(offset + length, PAGE_SIZE_4K);
@@ -96,7 +102,8 @@ static ngstatus_t pcie_map_mmio(uint64_t phys, uint64_t length, volatile void **
     auto status = vaa_alloc(vaa_kernel_ctx, size, &virt);
     if (status != NGS_OK) return status;
 
-    status = mmu_map_region(pm_kernel, (uintptr_t)virt, page, prot_read | prot_write, cache_uncached, size);
+    status = mmu_map_region(pm_kernel, (uintptr_t)virt, page,
+                            prot_read | prot_write, cache_uncached, size);
     if (status != NGS_OK) {
         mmu_unmap_region(pm_kernel, (uintptr_t)virt, size);
         vaa_free(vaa_kernel_ctx, virt, size);
@@ -109,10 +116,14 @@ static ngstatus_t pcie_map_mmio(uint64_t phys, uint64_t length, volatile void **
 
 ngstatus_t pcie_map_bar_range(pcie_device_t *dev, uint8_t bar, uint64_t offset,
                               uint64_t length, volatile void **out) {
-    if (!dev || !out || !length || bar >= PCIE_BAR_COUNT) return NGS_INVALID_PARAMETER;
+    if (!dev || !out || !length || bar >= PCIE_BAR_COUNT) {
+        return NGS_INVALID_PARAMETER;
+    }
 
     auto info = &dev->info.bars[bar];
-    if (info->type != PCIE_BAR_MEM32 && info->type != PCIE_BAR_MEM64) return NGS_UNSUPPORTED;
+    if (info->type != PCIE_BAR_MEM32 && info->type != PCIE_BAR_MEM64) {
+        return NGS_UNSUPPORTED;
+    }
     if (info->address > UINT64_MAX - offset) return NGS_INVALID_PARAMETER;
 
     return pcie_map_mmio(info->address + offset, length, out);
@@ -128,7 +139,8 @@ static ngstatus_t pcie_search_devices(bus_t *bus, bus_match_t match, void *ctx,
 
     auto pbus = (pcie_bus_t *)bus;
 
-    // The device list doesn't change after enumeration, so callbacks may claim devices.
+    // The device list doesn't change after enumeration, so callbacks may claim
+    // devices.
     for (auto dev = pbus->devices; dev; dev = dev->next) {
         if (__atomic_load_n(&dev->claimed, __ATOMIC_ACQUIRE)) continue;
         if (match(&dev->info.base, ctx)) found(&dev->info.base, found_ctx);
@@ -139,7 +151,9 @@ static ngstatus_t pcie_search_devices(bus_t *bus, bus_match_t match, void *ctx,
 
 static ngstatus_t pcie_claim_device(bus_t *bus, bus_device_info_t *info,
                                     ng_uuid_t *token, bus_device_t **device) {
-    if (!bus || !info || !token || !device || info->owner != bus) return NGS_INVALID_PARAMETER;
+    if (!bus || !info || !token || !device || info->owner != bus) {
+        return NGS_INVALID_PARAMETER;
+    }
 
     auto dev = pcie_device_from_info(info);
 
@@ -148,7 +162,9 @@ static ngstatus_t pcie_claim_device(bus_t *bus, bus_device_info_t *info,
     if (status != NGS_OK) return status;
 
     auto expected = false;
-    auto won = __atomic_compare_exchange_n(&dev->claimed, &expected, true, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+    auto won = __atomic_compare_exchange_n(&dev->claimed, &expected, true,
+                                           false, __ATOMIC_ACQ_REL,
+                                           __ATOMIC_ACQUIRE);
     if (!won) return NGS_ALREADY_EXISTS;
 
     memcpy(dev->base.owner_token, new_token, sizeof(ng_uuid_t));
@@ -159,12 +175,19 @@ static ngstatus_t pcie_claim_device(bus_t *bus, bus_device_info_t *info,
     return NGS_OK;
 }
 
-static ngstatus_t pcie_unclaim_device(bus_t *bus, bus_device_t *device, ng_uuid_t token) {
-    if (!bus || !device || device->info->owner != bus) return NGS_INVALID_PARAMETER;
+static ngstatus_t pcie_unclaim_device(bus_t *bus, bus_device_t *device,
+                                      ng_uuid_t token) {
+    if (!bus || !device || device->info->owner != bus) {
+        return NGS_INVALID_PARAMETER;
+    }
 
     auto dev = pcie_device_from_info(device->info);
-    if (!__atomic_load_n(&dev->claimed, __ATOMIC_ACQUIRE)) return NGS_NOT_ALLOCATED;
-    if (memcmp(dev->base.owner_token, token, sizeof(ng_uuid_t)) != 0) return NGS_INVALID_PARAMETER;
+    if (!__atomic_load_n(&dev->claimed, __ATOMIC_ACQUIRE)) {
+        return NGS_NOT_ALLOCATED;
+    }
+    if (memcmp(dev->base.owner_token, token, sizeof(ng_uuid_t)) != 0) {
+        return NGS_INVALID_PARAMETER;
+    }
 
     memzero_explicit(dev->base.owner_token, sizeof(ng_uuid_t));
     __atomic_store_n(&dev->claimed, false, __ATOMIC_RELEASE);
@@ -197,7 +220,10 @@ static void pcie_read_bars(pcie_device_t *dev) {
             case 2:
                 if (i + 1 >= count) break;
                 bar->type    = PCIE_BAR_MEM64;
-                bar->address = (raw & ~0xFull) | ((uint64_t)pcie_cfg_read32(dev, PCIE_CFG_BAR0 + (i + 1) * 4) << 32);
+                bar->address =
+                    (raw & ~0xFull) |
+                    ((uint64_t)pcie_cfg_read32(dev, PCIE_CFG_BAR0 + (i + 1) * 4)
+                     << 32);
                 i++;
                 break;
 
@@ -209,8 +235,11 @@ static void pcie_read_bars(pcie_device_t *dev) {
 
 static void pcie_scan_bus(pcie_bus_t *pbus, uint8_t bus);
 
-static bool pcie_scan_function(pcie_bus_t *pbus, uint8_t bus, uint8_t device, uint8_t function) {
-    auto config = pbus->ecam + ((uint64_t)(bus - pbus->start_bus) << 20 | (uint64_t)device << 15 | (uint64_t)function << 12);
+static bool pcie_scan_function(pcie_bus_t *pbus, uint8_t bus, uint8_t device,
+                               uint8_t function) {
+    auto config = pbus->ecam + ((uint64_t)(bus - pbus->start_bus) << 20 |
+                                (uint64_t)device << 15 |
+                                (uint64_t)function << 12);
 
     auto vendor = *(volatile uint16_t *)(config + PCIE_CFG_VENDOR_ID);
     if (vendor == 0xFFFF) return false;
@@ -237,11 +266,15 @@ static bool pcie_scan_function(pcie_bus_t *pbus, uint8_t bus, uint8_t device, ui
     info->prog_if       = pcie_cfg_read8(dev, PCIE_CFG_CLASS_CODE);
     info->sub_class     = pcie_cfg_read8(dev, PCIE_CFG_CLASS_CODE + 1);
     info->base_class    = pcie_cfg_read8(dev, PCIE_CFG_CLASS_CODE + 2);
-    info->header_layout = pcie_cfg_read8(dev, PCIE_CFG_HEADER_TYPE) & PCIE_HEADER_LAYOUT_MASK;
+    info->header_layout = pcie_cfg_read8(dev, PCIE_CFG_HEADER_TYPE) &
+                          PCIE_HEADER_LAYOUT_MASK;
 
     info->base.owner = &pbus->base;
-    info->base.id    = (uint64_t)pbus->segment << 16 | (uint64_t)bus << 8 | device << 3 | function;
-    info->base.class = info->header_layout == PCIE_HEADER_LAYOUT_TYPE1 ? DEVICE_BUS_CONTROLLER : DEVICE_OTHER;
+    info->base.id = (uint64_t)pbus->segment << 16 | (uint64_t)bus << 8 |
+                    device << 3 | function;
+    info->base.class = info->header_layout == PCIE_HEADER_LAYOUT_TYPE1
+                           ? DEVICE_BUS_CONTROLLER
+                           : DEVICE_OTHER;
     snprintf(info->base.name, sizeof(info->base.name), "%04x:%02x:%02x.%x",
              pbus->segment, bus, device, function);
 
@@ -251,11 +284,14 @@ static bool pcie_scan_function(pcie_bus_t *pbus, uint8_t bus, uint8_t device, ui
     pbus->devices = dev;
 
     klverb("%s: %04x:%04x, class %02x:%02x:%02x", info->base.name,
-           info->vendor_id, info->device_id, info->base_class, info->sub_class, info->prog_if);
+           info->vendor_id, info->device_id, info->base_class, info->sub_class,
+           info->prog_if);
 
     if (info->header_layout == PCIE_HEADER_LAYOUT_TYPE1) {
         auto secondary = pcie_cfg_read8(dev, PCIE_CFG_SECONDARY_BUS);
-        if (secondary > bus && secondary <= pbus->end_bus) pcie_scan_bus(pbus, secondary);
+        if (secondary > bus && secondary <= pbus->end_bus) {
+            pcie_scan_bus(pbus, secondary);
+        }
     }
 
     return true;
@@ -270,10 +306,17 @@ static void pcie_scan_bus(pcie_bus_t *pbus, uint8_t bus) {
     for (uint8_t device = 0; device < PCIE_DEVICES_PER_BUS; device++) {
         if (!pcie_scan_function(pbus, bus, device, 0)) continue;
 
-        auto config = pbus->ecam + ((uint64_t)(bus - pbus->start_bus) << 20 | (uint64_t)device << 15);
-        if (!(*(volatile uint8_t *)(config + PCIE_CFG_HEADER_TYPE) & PCIE_HEADER_MULTI_FUNCTION)) continue;
+        auto config = pbus->ecam + ((uint64_t)(bus - pbus->start_bus) << 20 |
+                                    (uint64_t)device << 15);
+        if (!(*(volatile uint8_t *)(config + PCIE_CFG_HEADER_TYPE) &
+              PCIE_HEADER_MULTI_FUNCTION)) {
+            continue;
+        }
 
-        for (uint8_t function = 1; function < PCIE_FUNCTIONS_PER_DEVICE; function++) pcie_scan_function(pbus, bus, device, function);
+        for (uint8_t function = 1; function < PCIE_FUNCTIONS_PER_DEVICE;
+             function++) {
+            pcie_scan_function(pbus, bus, device, function);
+        }
     }
 }
 
@@ -292,8 +335,9 @@ static ngstatus_t pcie_add_segment(const acpi_mcfg_entry_t *entry) {
 
     // The ECAM base address is relative to bus 0, not to the start bus.
     auto ecam_size = (uint64_t)(entry->end_bus - entry->start_bus + 1) << 20;
-    status = pcie_map_mmio(entry->base_address + ((uint64_t)entry->start_bus << 20), ecam_size,
-                           (volatile void **)&pbus->ecam);
+    status =
+        pcie_map_mmio(entry->base_address + ((uint64_t)entry->start_bus << 20),
+                      ecam_size, (volatile void **)&pbus->ecam);
     if (status != NGS_OK) {
         pmm_free_bytes(phys, sizeof(pcie_bus_t));
         return status;
@@ -303,7 +347,8 @@ static ngstatus_t pcie_add_segment(const acpi_mcfg_entry_t *entry) {
     pbus->base.search_devices = pcie_search_devices;
     pbus->base.claim_device   = pcie_claim_device;
     pbus->base.unclaim_device = pcie_unclaim_device;
-    snprintf(pbus->base.name, sizeof(pbus->base.name), "pcie%04x", pbus->segment);
+    snprintf(pbus->base.name, sizeof(pbus->base.name), "pcie%04x",
+             pbus->segment);
 
     pcie_scan_bus(pbus, pbus->start_bus);
 
@@ -317,11 +362,14 @@ static ngstatus_t pcie_init() {
     if (header->length < sizeof(acpi_mcfg_t)) return NGS_CORRUPT;
 
     auto mcfg  = (const acpi_mcfg_t *)header;
-    auto count = (header->length - sizeof(acpi_mcfg_t)) / sizeof(acpi_mcfg_entry_t);
+    auto count = (header->length - sizeof(acpi_mcfg_t)) /
+                 sizeof(acpi_mcfg_entry_t);
 
     for (size_t i = 0; i < count; i++) {
         status = pcie_add_segment(&mcfg->entries[i]);
-        if (status != NGS_OK) klerrr("Failed to add segment %zu: %s", i, ngstatus_string(status));
+        if (status != NGS_OK) {
+            klerrr("Failed to add segment %zu: %s", i, ngstatus_string(status));
+        }
     }
 
     return NGS_OK;

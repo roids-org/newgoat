@@ -12,15 +12,15 @@ static void arch_rand_init() {
     if (rand_init) return;
 
     auto result = cpuid(0, 0);
-    
+
     uint32_t maxleaf = result.eax;
-    if (maxleaf >= 1) { 
-        result = cpuid(1, 0); 
-        has_rdrand = result.ecx & (1u << 30); 
+    if (maxleaf >= 1) {
+        result = cpuid(1, 0);
+        has_rdrand = result.ecx & (1u << 30);
     }
 
-    if (maxleaf >= 7) { 
-        result = cpuid(7, 0); 
+    if (maxleaf >= 7) {
+        result = cpuid(7, 0);
         has_rdseed = result.ebx & (1u << 18);
     }
 
@@ -65,10 +65,10 @@ ngstatus_t arch_random(void *buf, size_t n) {
         uint64_t v; _Defer { memzero_explicit(&v, sizeof v); }
 
         bool ok = (has_rdseed && rdseed64(&v)) || (has_rdrand && rdrand64(&v));
-        if (!ok) { 
-            memzero_explicit(buf, total); 
-            memzero_explicit(&v, sizeof v); 
-            return NGS_NOT_READY; 
+        if (!ok) {
+            memzero_explicit(buf, total);
+            memzero_explicit(&v, sizeof v);
+            return NGS_NOT_READY;
         }
 
         size_t k = n < 8 ? n : 8;

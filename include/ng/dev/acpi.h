@@ -7,4 +7,5 @@
 #include <stdint.h>
 
 ngstatus_t acpi_init();
-ngstatus_t acpi_get_table(const char signature[4], const acpi_sdt_header_t **out_table);
+ngstatus_t acpi_get_table(const char signature[4],
+                          const acpi_sdt_header_t **out_table);

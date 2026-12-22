@@ -6,10 +6,11 @@
 #include <stdint.h>
 
 #define NGMODULE_NAME_SIZE   128
-#define NGMODULE_DESC_MAGIC  0x00474E45'564F4C49ull
+#define NGMODULE_DESC_MAGIC  0x0047'4E45'564F'4C49ull
 #define NGMODULE_KERNEL_NAME "ng"
 
-// Exported by every module in its .ngmodule_desc section. Its layout is part of the module ABI.
+// Exported by every module in its .ngmodule_desc section. Its layout is part of
+// the module ABI.
 typedef struct ngmodule_desc {
     uint64_t           magic;
     char               name[NGMODULE_NAME_SIZE];
@@ -47,7 +48,8 @@ typedef struct ngmodule {
     ngmodule_type_t        type;
     ngmodule_status_t      status;
 
-    // Built-in modules and the kernel share the kernel's image and memory region.
+    // Built-in modules and the kernel share the kernel's image and memory
+    // region.
     elf_image_t image;
     uintptr_t   pbase;
     uintptr_t   vbase;
@@ -55,7 +57,8 @@ typedef struct ngmodule {
 
     struct ngmodule *next;
 
-    // Dynamic modules only. Symbols are looked up in a copy of the file, as the caller may free its own.
+    // Dynamic modules only. Symbols are looked up in a copy of the file, as the
+    // caller may free its own.
     const ng_export_t *exports;
     size_t             export_count;
     void              *file_phys;
@@ -72,7 +75,8 @@ static_assert(offsetof(ngmodule_desc_t, init) == 160);
 static_assert(offsetof(ngmodule_desc_t, dispose) == 168);
 static_assert(sizeof(ngmodule_desc_t) == 176);
 
-// Usable before the memory manager is up: the kernel's record needs no allocation.
+// Usable before the memory manager is up: the kernel's record needs no
+// allocation.
 const ngmodule_t *module_get_kernel();
 
 ngstatus_t module_init();
@@ -82,9 +86,11 @@ ngstatus_t module_load(const uint8_t *base, size_t size, ngmodule_t **out);
 ngstatus_t module_start(ngmodule_t *module);
 ngstatus_t module_dispose(ngmodule_t *module);
 
-// Safe to call while the kernel is aborting: it gives up with NGS_NOT_READY rather than wait for the module list.
-ngstatus_t module_query_symbol(uintptr_t address, const ngmodule_t **out_module, const char **out_symname,
-                               uintptr_t *out_symbase, uintptr_t *out_offset);
+// Safe to call while the kernel is aborting: it gives up with NGS_NOT_READY
+// rather than wait for the module list.
+ngstatus_t module_query_symbol(uintptr_t address, const ngmodule_t **out_module,
+                               const char **out_symname, uintptr_t *out_symbase,
+                               uintptr_t *out_offset);
 
 size_t     module_count();
 ngstatus_t module_get(size_t index, const ngmodule_t **out);

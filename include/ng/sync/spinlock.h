@@ -19,7 +19,9 @@ static inline void spinlock_init(spinlock_t *lock) {
 
 static inline void spinlock_acquire(spinlock_t *lock) {
     while (__atomic_test_and_set(&lock->locked, __ATOMIC_ACQUIRE)) {
-        while (__atomic_load_n(&lock->locked, __ATOMIC_RELAXED)) __asm__ volatile("pause");
+        while (__atomic_load_n(&lock->locked, __ATOMIC_RELAXED)) {
+            __asm__ volatile("pause");
+        }
     }
 }
 

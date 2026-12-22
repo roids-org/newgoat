@@ -47,7 +47,8 @@ static inline void hpet_write32(uint32_t reg, uint32_t value) {
     *(volatile uint32_t *)(hpet_mmio + reg) = value;
 }
 
-// Some platforms split 64-bit reads in two, so the high half is re-read to catch a rollover (HPET 1.0a, 2.4.7).
+// Some platforms split 64-bit reads in two, so the high half is re-read to
+// catch a rollover (HPET 1.0a, 2.4.7).
 static uint64_t hpet_read_counter64() {
     uint32_t high, low;
 
@@ -76,22 +77,32 @@ static void hpet_keepalive_fired(time_event_t *event, void *ctx) {
     uint64_t now = time_since_boot();
 
     auto status = time_event_schedule(event, now + hpet_keepalive_period);
-    if (status != NGS_OK) klerrr("Couldn't reschedule the counter extension: %s", ngstatus_string(status));
+    if (status != NGS_OK) {
+        klerrr("Couldn't reschedule the counter extension: %s",
+               ngstatus_string(status));
+    }
 }
 
-// The 32-bit counter must be read at least once per wrap, so it is read every half wrap.
+// The 32-bit counter must be read at least once per wrap, so it is read every
+// half wrap.
 static void hpet_events_ready() {
-    hpet_keepalive_period = time_scale(1ull << 31, time_mult(hpet_counter.frequency, TIME_NS_PER_SEC));
+    hpet_keepalive_period = time_scale(
+        1ull << 31, time_mult(hpet_counter.frequency, TIME_NS_PER_SEC));
     hpet_keepalive.callback = hpet_keepalive_fired;
 
-    auto status = time_event_schedule(&hpet_keepalive, time_since_boot() + hpet_keepalive_period);
-    if (status != NGS_OK) klerrr("Couldn't schedule the counter extension: %s", ngstatus_string(status));
+    auto status = time_event_schedule(
+        &hpet_keepalive, time_since_boot() + hpet_keepalive_period);
+    if (status != NGS_OK) {
+        klerrr("Couldn't schedule the counter extension: %s",
+               ngstatus_string(status));
+    }
 }
 
 static ngstatus_t hpet_map(uintptr_t phys) {
     uintptr_t phys_page = phys & ~(PAGE_SIZE_4K - 1);
     uintptr_t offset = phys & (PAGE_SIZE_4K - 1);
-    size_t size = (offset + HPET_BLOCK_SIZE + PAGE_SIZE_4K - 1) & ~(PAGE_SIZE_4K - 1);
+    size_t size = (offset + HPET_BLOCK_SIZE + PAGE_SIZE_4K - 1) &
+                  ~(PAGE_SIZE_4K - 1);
 
     void *virt = nullptr;
     auto status = vaa_alloc(vaa_kernel_ctx, size, &virt);
@@ -107,7 +118,9 @@ static ngstatus_t hpet_map(uintptr_t phys) {
             size_4k
         );
         if (status != NGS_OK) {
-            for (size_t undone = 0; undone < done; undone += PAGE_SIZE_4K) mmu_unmap_single(pm_kernel, (uintptr_t)virt + undone, size_4k);
+            for (size_t undone = 0; undone < done; undone += PAGE_SIZE_4K) {
+                mmu_unmap_single(pm_kernel, (uintptr_t)virt + undone, size_4k);
+            }
             vaa_free(vaa_kernel_ctx, virt, size);
             return status;
         }
@@ -126,7 +139,10 @@ ngstatus_t hpet_init() {
     if (header->length < sizeof(acpi_hpet_t)) return NGS_CORRUPT;
 
     auto table = (const acpi_hpet_t *)header;
-    if (table->base_address.address_space_id != ACPI_GAS_SYSTEM_MEMORY || !table->base_address.address) return NGS_UNSUPPORTED;
+    if (table->base_address.address_space_id != ACPI_GAS_SYSTEM_MEMORY ||
+        !table->base_address.address) {
+        return NGS_UNSUPPORTED;
+    }
 
     status = hpet_map(table->base_address.address);
     if (status != NGS_OK) return status;
@@ -145,7 +161,8 @@ ngstatus_t hpet_init() {
         hpet_counter.events_ready = hpet_events_ready;
     }
 
-    hpet_write32(HPET_REG_CONFIG, hpet_read32(HPET_REG_CONFIG) | HPET_CONFIG_ENABLE);
+    hpet_write32(HPET_REG_CONFIG,
+                 hpet_read32(HPET_REG_CONFIG) | HPET_CONFIG_ENABLE);
 
     klinfo("%u-bit counter at %llu Hz", wide ? 64 : 32, hpet_counter.frequency);
     return time_register_counter(&hpet_counter);

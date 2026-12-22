@@ -31,7 +31,8 @@ typedef struct time_counter {
     uint32_t    rating;
 
     uint64_t  (*read)();
-    // Optional: lets counters that need periodic maintenance schedule their events.
+    // Optional: lets counters that need periodic maintenance schedule their
+    // events.
     void      (*events_ready)();
 } time_counter_t;
 

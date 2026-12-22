@@ -24,18 +24,21 @@ static bool date_is_leap(uint64_t year) {
 }
 
 static uint8_t date_days_in_month(uint64_t year, uint8_t month) {
-    static const uint8_t days[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    static const uint8_t days[] = { 31, 28, 31, 30, 31, 30,
+                                    31, 31, 30, 31, 30, 31 };
 
     if (month == 2 && date_is_leap(year)) return 29;
     return days[month - 1];
 }
 
-// Day counting follows Howard Hinnant's days_from_civil and civil_from_days, with years starting in March.
+// Day counting follows Howard Hinnant's days_from_civil and civil_from_days,
+// with years starting in March.
 ngstatus_t date_join(const date_fields_t *fields, date_ns_t *out_date) {
     if (!fields || !out_date) return NGS_INVALID_PARAMETER;
 
-    if (fields->year < DATE_EPOCH_YEAR || fields->month < 1 || fields->month > 12 ||
-        fields->day < 1 || fields->day > date_days_in_month(fields->year, fields->month) ||
+    if (fields->year < DATE_EPOCH_YEAR || fields->month < 1 ||
+        fields->month > 12 || fields->day < 1 ||
+        fields->day > date_days_in_month(fields->year, fields->month) ||
         fields->hour > 23 || fields->minute > 59 || fields->second > 59 ||
         fields->nanosecond >= TIME_NS_PER_SEC) {
         return NGS_INVALID_PARAMETER;
@@ -44,17 +47,26 @@ ngstatus_t date_join(const date_fields_t *fields, date_ns_t *out_date) {
     uint64_t year = fields->year - (fields->month <= 2);
     uint64_t era = year / 400;
     uint64_t year_of_era = year - era * 400;
-    uint64_t day_of_year = (153 * (fields->month > 2 ? fields->month - 3 : fields->month + 9) + 2) / 5 + fields->day - 1;
-    uint64_t day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    uint64_t day_of_year =
+        (153 * (fields->month > 2 ? fields->month - 3 : fields->month + 9) + 2)
+        / 5 + fields->day - 1;
+    uint64_t day_of_era = year_of_era * 365 + year_of_era / 4 -
+                          year_of_era / 100 + day_of_year;
 
     uint64_t days, seconds;
-    if (ckd_mul(&days, era, DATE_DAYS_PER_ERA) || ckd_add(&days, days, day_of_era) ||
+    if (ckd_mul(&days, era, DATE_DAYS_PER_ERA) ||
+        ckd_add(&days, days, day_of_era) ||
         ckd_mul(&seconds, days - DATE_EPOCH_SHIFT, DATE_SEC_PER_DAY) ||
-        ckd_add(&seconds, seconds, fields->hour * 3600ull + fields->minute * 60ull + fields->second)) {
+        ckd_add(&seconds, seconds,
+                fields->hour * 3600ull + fields->minute * 60ull +
+                    fields->second)) {
         return NGS_INVALID_PARAMETER;
     }
 
-    *out_date = (date_ns_t) { .seconds = seconds, .nanoseconds = fields->nanosecond };
+    *out_date = (date_ns_t) {
+        .seconds     = seconds,
+        .nanoseconds = fields->nanosecond,
+    };
     return NGS_OK;
 }
 
@@ -66,8 +78,11 @@ void date_split(const date_ns_t *date, date_fields_t *out_fields) {
 
     uint64_t era = days / DATE_DAYS_PER_ERA;
     uint64_t day_of_era = days - era * DATE_DAYS_PER_ERA;
-    uint64_t year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36'524 - day_of_era / 146'096) / 365;
-    uint64_t day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    uint64_t year_of_era = (day_of_era - day_of_era / 1460 +
+                            day_of_era / 36'524 - day_of_era / 146'096) /
+                           365;
+    uint64_t day_of_year =
+        day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     uint64_t month_index = (5 * day_of_year + 2) / 153;
     uint8_t  month = month_index < 10 ? month_index + 3 : month_index - 9;
 
@@ -94,7 +109,8 @@ ngstatus_t date_now(date_ns_t *out_date) {
     if (!out_date) return NGS_INVALID_PARAMETER;
     if (!date_ready) return NGS_NOT_READY;
 
-    uint64_t elapsed = date_boot.nanoseconds + (time_since_boot() - date_boot_since_boot);
+    uint64_t elapsed = date_boot.nanoseconds +
+                       (time_since_boot() - date_boot_since_boot);
 
     *out_date = (date_ns_t) {
         .seconds     = date_boot.seconds + elapsed / TIME_NS_PER_SEC,

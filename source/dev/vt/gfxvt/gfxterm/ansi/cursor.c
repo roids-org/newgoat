@@ -1,6 +1,7 @@
 #include "ansi.h"
 
-static uint32_t gfxterm_csi_param(const gfxterm_t *term, size_t i, uint32_t def) {
+static uint32_t gfxterm_csi_param(const gfxterm_t *term, size_t i,
+                                  uint32_t def) {
     if (i >= term->csi_param_count) return def;
     if (term->csi_params[i] == 0) return def;
     return term->csi_params[i];

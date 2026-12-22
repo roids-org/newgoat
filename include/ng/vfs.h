@@ -64,7 +64,7 @@ typedef struct vfs {
 
 typedef struct vfs_fileid {
     uint16_t length;
-    char     data[1]; // variable length 
+    char     data[1]; // variable length
 } vfs_fileid_t;
 
 typedef struct statfs {
@@ -84,7 +84,8 @@ typedef enum vfs_source_type {
     VFS_SOURCE_BLOCKDEV,
 } vfs_source_type_t;
 
-// Where a mounted file system reads its data from. File systems reject the types they can't use.
+// Where a mounted file system reads its data from. File systems reject the
+// types they can't use.
 typedef struct vfs_source {
     vfs_source_type_t type;
     union {
@@ -98,37 +99,37 @@ typedef struct vfs_source {
 } vfs_source_t;
 
 typedef struct vfsops {
-    ngstatus_t (*vfs_mount)(vfs_t *v, 
+    ngstatus_t (*vfs_mount)(vfs_t *v,
         const vfs_source_t *source);
-    
+
     ngstatus_t (*vfs_unmount)(vfs_t *vfs);
 
-    ngstatus_t (*vfs_root)(vfs_t *vfs, 
+    ngstatus_t (*vfs_root)(vfs_t *vfs,
         struct vnode **out);
 
     ngstatus_t (*vfs_statfs)(vfs_t *vfs,
         statfs_t *out);
 
     ngstatus_t (*vfs_sync)(vfs_t *vfs);
-    
+
     ngstatus_t (*vfs_fid)(vfs_t *vfs,
         struct vnode *v,
         vfs_fileid_t *out);
-    
+
     ngstatus_t (*vfs_vget)(vfs_t *vfs,
         vfs_fileid_t *fid,
         struct vnode **out);
 } vfsops_t;
 
-typedef enum vnode_type { 
-    VNODE_NONE, 
-    VNODE_REGULAR, 
-    VNODE_DIRECTORY, 
-    VNODE_BLKDEV, 
-    VNODE_CHRDEV, 
-    VNODE_SYMLINK, 
-    VNODE_SOCKET, 
-    VNODE_BAD 
+typedef enum vnode_type {
+    VNODE_NONE,
+    VNODE_REGULAR,
+    VNODE_DIRECTORY,
+    VNODE_BLKDEV,
+    VNODE_CHRDEV,
+    VNODE_SYMLINK,
+    VNODE_SOCKET,
+    VNODE_BAD
 } vnode_type_t;
 
 typedef struct vnode {
@@ -186,7 +187,8 @@ typedef struct vnode_attrs {
  */
 struct vnops {
     /**
-     * @brief Runs any open-time work for an already looked-up vnode, such as starting a device.
+     * @brief Runs any open-time work for an already looked-up vnode, such as
+     *        starting a device.
      * @param v     The vnode being opened.
      * @param flags The open() flags.
      * @param cred  The opener's credentials.
@@ -273,7 +275,8 @@ struct vnops {
      * @brief Looks up a single name in a directory.
      * @param v    The directory.
      * @param name The name, without separators.
-     * @param out  Set to the found vnode, with a reference the caller must drop.
+     * @param out  Set to the found vnode, with a reference the caller must
+     *             drop.
      * @param cred The caller's credentials.
      * @return NGS_NOT_FOUND if the directory has no such name.
      */
@@ -297,8 +300,8 @@ struct vnops {
     /** @brief Removes an empty directory from a directory. */
     ngstatus_t (*vn_rmdir)();
 
-    /** 
-     * @brief Reads directory entries in a file system independent format. 
+    /**
+     * @brief Reads directory entries in a file system independent format.
      * @param v    The directory.
      * @param iop  The I/O request
      * @param cred The caller's credentials.
@@ -316,7 +319,8 @@ struct vnops {
     /** @brief Writes the vnode's cached data out, and waits until it's done. */
     ngstatus_t (*vn_fsync)();
     /**
-     * @brief Tells the file system the vnode's last reference is gone, so it may free or cache it.
+     * @brief Tells the file system the vnode's last reference is gone, so it
+     *        may free or cache it.
      * @param v The vnode.
      */
     ngstatus_t (*vn_inactive)(vnode_t *v);
@@ -336,15 +340,17 @@ ngstatus_t vfs_init();
 void vfs_register_fs  (vfs_fstype_t *type);
 void vfs_unregister_fs(vfs_fstype_t *type);
 
-ngstatus_t vfs_mount(const char type[15], vnode_t *tgt, const vfs_source_t *source, const cred_t *cred);
+ngstatus_t vfs_mount(const char type[15], vnode_t *tgt,
+                     const vfs_source_t *source, const cred_t *cred);
 
 void vnode_get(vnode_t *v);
 void vnode_put(vnode_t *v);
 
-ngstatus_t vfs_lookup(vnode_t *parent, const char *path, const cred_t *cred, vnode_t **out);
+ngstatus_t vfs_lookup(vnode_t *parent, const char *path, const cred_t *cred,
+                      vnode_t **out);
 
-ngstatus_t vfs_open(vnode_t *parent, 
-    const char   *path, 
+ngstatus_t vfs_open(vnode_t *parent,
+    const char   *path,
     int           flags,
     const cred_t *cred,
     vnode_t     **out);

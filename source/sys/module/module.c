@@ -18,16 +18,18 @@
 #define KLOG_COMPONENT "k/sys/module"
 
 [[gnu::used, gnu::section(".limine_requests")]]
-static volatile struct limine_executable_file_request executable_file_request = {
-    .id = LIMINE_EXECUTABLE_FILE_REQUEST_ID,
-    .revision = 0,
-};
+static volatile struct limine_executable_file_request
+    executable_file_request = {
+        .id = LIMINE_EXECUTABLE_FILE_REQUEST_ID,
+        .revision = 0,
+    };
 
 [[gnu::used, gnu::section(".limine_requests")]]
-static volatile struct limine_executable_address_request executable_address_request = {
-    .id = LIMINE_EXECUTABLE_ADDRESS_REQUEST_ID,
-    .revision = 0,
-};
+static volatile struct limine_executable_address_request
+    executable_address_request = {
+        .id = LIMINE_EXECUTABLE_ADDRESS_REQUEST_ID,
+        .revision = 0,
+    };
 
 static const ngmodule_desc_t module_kernel_desc = {
     .magic = NGMODULE_DESC_MAGIC,
@@ -40,32 +42,35 @@ ngmodule_t *module_tail;
 spinlock_t  module_lock = SPINLOCK_INIT;
 
 const ngmodule_t *module_get_kernel() {
-    if (module_kernel_ready) 
+    if (module_kernel_ready)
         return &module_kernel;
 
     auto file_response    = executable_file_request.response;
     auto address_response = executable_address_request.response;
 
-    if (!file_response || !file_response->executable_file || 
-            !address_response) 
+    if (!file_response || !file_response->executable_file ||
+            !address_response)
         return nullptr;
 
     auto file = file_response->executable_file;
 
     exec_ftype type;
-    if (elf_gettype(file->address, 
-            file->size, 
+    if (elf_gettype(file->address,
+            file->size,
             &type) != NGS_OK
         || type != EXEC_KERNEL) return nullptr;
 
     auto module = &module_kernel;
-    if (elf_image_open(file->address, file->size, &module->image) != NGS_OK) return nullptr;
+    if (elf_image_open(file->address, file->size, &module->image) != NGS_OK) {
+        return nullptr;
+    }
 
     module->desc   = &module_kernel_desc;
     module->type   = NGMODULE_KERNEL;
     module->status = NGMODULE_ONLINE;
     module->vbase  = module->image.vmin;
-    module->pbase  = address_response->physical_base + (module->image.vmin - address_response->virtual_base);
+    module->pbase = address_response->physical_base +
+                    (module->image.vmin - address_response->virtual_base);
     module->span   = module->image.span;
 
     module_kernel_ready = true;
@@ -73,21 +78,21 @@ const ngmodule_t *module_get_kernel() {
 }
 
 ngmodule_t *module_find_locked(const char *name) {
-    for (auto module = &module_kernel; module; 
+    for (auto module = &module_kernel; module;
         module = module->next) {
-        
-        if (!strcmp(module->desc->name, name)) 
+
+        if (!strcmp(module->desc->name, name))
             return module;
     }
 
     return nullptr;
 }
 
-bool module_depends_on(const ngmodule_desc_t *desc, 
+bool module_depends_on(const ngmodule_desc_t *desc,
     const char *name) {
-    
+
     for (uint32_t i = 0; i < desc->dependency_count; i++) {
-        if (!strcmp(desc->dependencies[i], name)) 
+        if (!strcmp(desc->dependencies[i], name))
             return true;
     }
 
@@ -97,13 +102,13 @@ bool module_depends_on(const ngmodule_desc_t *desc,
 ngstatus_t module_check_desc(const ngmodule_desc_t *desc) {
     if (desc->magic != NGMODULE_DESC_MAGIC) return NGS_EXEC_INVALID_FMT;
 
-    if (!desc->name[0] || !strisvalid(desc->name, NGMODULE_NAME_SIZE)) 
+    if (!desc->name[0] || !strisvalid(desc->name, NGMODULE_NAME_SIZE))
         return NGS_EXEC_INVALID_FMT;
 
-    if (!desc->init || !desc->dispose) 
+    if (!desc->init || !desc->dispose)
         return NGS_EXEC_INVALID_FMT;
 
-    if (!module_depends_on(desc, NGMODULE_KERNEL_NAME)) 
+    if (!module_depends_on(desc, NGMODULE_KERNEL_NAME))
         return NGS_EXEC_INVALID_FMT;
 
     return NGS_OK;
@@ -114,7 +119,7 @@ ngstatus_t module_check_deps_locked(const ngmodule_desc_t *desc) {
 
     for (uint32_t i = 0; i < desc->dependency_count; i++) {
         auto dependency = module_find_locked(desc->dependencies[i]);
-        if (!dependency || dependency->status != NGMODULE_ONLINE) 
+        if (!dependency || dependency->status != NGMODULE_ONLINE)
             return NGS_DEPENDENCIES_UNMET;
     }
 
@@ -140,7 +145,10 @@ ngstatus_t module_start(ngmodule_t *module) {
 
     {
         scoped_spinlock_irqsr(&module_lock);
-        if (module->type == NGMODULE_KERNEL || module->status != NGMODULE_NOT_INITIALIZED) return NGS_ALREADY_LOADED;
+        if (module->type == NGMODULE_KERNEL ||
+            module->status != NGMODULE_NOT_INITIALIZED) {
+            return NGS_ALREADY_LOADED;
+        }
         module->status = NGMODULE_INITIALIZING;
     }
 
@@ -152,7 +160,8 @@ ngstatus_t module_start(ngmodule_t *module) {
     }
 
     if (status != NGS_OK) {
-        klerrr("Module %s failed to initialize: %s", module->desc->name, ngstatus_string(status));
+        klerrr("Module %s failed to initialize: %s", module->desc->name,
+               ngstatus_string(status));
         return NGS_FAILURE;
     }
 
@@ -180,11 +189,17 @@ ngstatus_t module_dispose(ngmodule_t *module) {
     {
         scoped_spinlock_irqsr(&module_lock);
         if (module->type == NGMODULE_KERNEL) return NGS_UNSUPPORTED;
-        if (module->status == NGMODULE_INITIALIZING || module->status == NGMODULE_DISPOSING) return NGS_NOT_READY;
+        if (module->status == NGMODULE_INITIALIZING ||
+            module->status == NGMODULE_DISPOSING) {
+            return NGS_NOT_READY;
+        }
 
-        // Whatever its status, a dependent has already been relocated against this module's addresses.
+        // Whatever its status, a dependent has already been relocated against
+        // this module's addresses.
         for (auto other = &module_kernel; other; other = other->next) {
-            if (module_depends_on(other->desc, module->desc->name)) return NGS_UNSUPPORTED;
+            if (module_depends_on(other->desc, module->desc->name)) {
+                return NGS_UNSUPPORTED;
+            }
         }
 
         ran = module->status != NGMODULE_NOT_INITIALIZED;
@@ -204,9 +219,12 @@ ngstatus_t module_dispose(ngmodule_t *module) {
     return NGS_OK;
 }
 
-ngstatus_t module_query_symbol(uintptr_t address, const ngmodule_t **out_module, const char **out_symname,
-                               uintptr_t *out_symbase, uintptr_t *out_offset) {
-    if (!out_module || !out_symname || !out_symbase || !out_offset) return NGS_INVALID_PARAMETER;
+ngstatus_t module_query_symbol(uintptr_t address, const ngmodule_t **out_module,
+                               const char **out_symname, uintptr_t *out_symbase,
+                               uintptr_t *out_offset) {
+    if (!out_module || !out_symname || !out_symbase || !out_offset) {
+        return NGS_INVALID_PARAMETER;
+    }
     if (!module_kernel_ready) return NGS_UNKNOWN;
 
     irq_state_t irq;
@@ -215,7 +233,10 @@ ngstatus_t module_query_symbol(uintptr_t address, const ngmodule_t **out_module,
 
     for (auto module = &module_kernel; module; module = module->next) {
         if (module->type == NGMODULE_BUILTIN) continue;
-        if (address < module->vbase || address - module->vbase >= module->span) continue;
+        if (address < module->vbase ||
+            address - module->vbase >= module->span) {
+            continue;
+        }
 
         *out_module  = module;
         *out_symname = nullptr;
@@ -224,7 +245,9 @@ ngstatus_t module_query_symbol(uintptr_t address, const ngmodule_t **out_module,
 
         const char *name;
         uintptr_t offset;
-        if (elf_image_find_symbol(&module->image, address - module->vbase + module->image.vmin, &name, &offset) == NGS_OK) {
+        if (elf_image_find_symbol(&module->image,
+                                  address - module->vbase + module->image.vmin,
+                                  &name, &offset) == NGS_OK) {
             *out_symname = name;
             *out_symbase = address - offset;
             *out_offset  = offset;
@@ -242,7 +265,7 @@ size_t module_count() {
     scoped_spinlock_irqsr(&module_lock);
 
     size_t count = 0;
-    for (auto module = &module_kernel; module; module = module->next) 
+    for (auto module = &module_kernel; module; module = module->next)
         count++;
 
     return count;

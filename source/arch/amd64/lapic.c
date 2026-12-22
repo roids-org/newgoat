@@ -64,7 +64,8 @@ static uint64_t           lapic_tmr_frequency;
 static uint64_t           lapic_tmr_mult;
 static time_event_timer_t lapic_tmr = { .name = "LAPIC timer" };
 
-static ngstatus_t lapic_xapic_map_mmio(uintptr_t phys, volatile uint32_t **out_virt) {
+static ngstatus_t lapic_xapic_map_mmio(uintptr_t phys,
+                                       volatile uint32_t **out_virt) {
     if (!out_virt || !vaa_kernel_ctx || !pm_kernel) return NGS_NOT_INITIALIZED;
 
     uintptr_t phys_page = phys & ~(PAGE_SIZE_4K - 1);
@@ -98,24 +99,34 @@ static inline uint64_t lapic_read(uint32_t reg) {
 
 static inline void lapic_write(uint32_t reg, uint64_t val) {
     if (lapic_x2apic) wrmsr(0x800 + reg/16, val);
-    else *(volatile uint32_t *)((uintptr_t)lapic_xapic_mmio + reg) = (uint32_t)val;
+    else {
+        *(volatile uint32_t *)((uintptr_t)lapic_xapic_mmio + reg) =
+            (uint32_t)val;
+    }
 }
 
-static bool lapic_x2apic_supported() { return (cpuid(1, 0).ecx & (1 << 21)) != 0; }
-static bool lapic_enabled() { return (rdmsr(MSR_IA32_APIC_BASE) & MSR_IA32_APIC_BASE_ENABLE) != 0; }
+static bool lapic_x2apic_supported() {
+    return (cpuid(1, 0).ecx & (1 << 21)) != 0;
+}
+
+static bool lapic_enabled() {
+    return (rdmsr(MSR_IA32_APIC_BASE) & MSR_IA32_APIC_BASE_ENABLE) != 0;
+}
 
 ngstatus_t lapic_init_current_cpu() {
     // Secondary HARTs reuse the mode and mapping chosen by the BSP.
     if (!lapic_ready) {
         if (lapic_x2apic_supported()) lapic_x2apic = true;
         else {
-            lapic_xapic_pbase = rdmsr(MSR_IA32_APIC_BASE) & MSR_IA32_APIC_BASE_ADDR_MASK;
-            auto result = lapic_xapic_map_mmio(lapic_xapic_pbase, &lapic_xapic_mmio);
+            lapic_xapic_pbase = rdmsr(MSR_IA32_APIC_BASE) &
+                                MSR_IA32_APIC_BASE_ADDR_MASK;
+            auto result =
+                lapic_xapic_map_mmio(lapic_xapic_pbase, &lapic_xapic_mmio);
             if (result != NGS_OK) return result;
         }
     }
 
-    wrmsr(MSR_IA32_APIC_BASE, 
+    wrmsr(MSR_IA32_APIC_BASE,
         rdmsr(MSR_IA32_APIC_BASE)
         | (lapic_x2apic ? MSR_IA32_APIC_BASE_X2APIC : 0)
         | MSR_IA32_APIC_BASE_ENABLE
@@ -152,8 +163,8 @@ uint32_t lapic_id() {
         if (topology.ebx) return topology.edx;
     }
 
-    uint32_t max_extended_leaf = cpuid(0x80000000, 0).eax;
-    if (max_extended_leaf >= 0x8000001E) return cpuid(0x8000001E, 0).eax;
+    uint32_t max_extended_leaf = cpuid(0x8000'0000, 0).eax;
+    if (max_extended_leaf >= 0x8000'001E) return cpuid(0x8000'001E, 0).eax;
 
     return cpuid(1, 0).ebx >> 24;
 }
@@ -164,19 +175,26 @@ void lapic_eoi() {
 }
 
 static ngstatus_t lapic_ipi_xapic(uint32_t dest_apic_id, uint8_t vector) {
-    while (lapic_read(LAPIC_REG_ICR_LOW) & LAPIC_ICR_DELIV_STAT) __asm__ volatile("pause");
+    while (lapic_read(LAPIC_REG_ICR_LOW) & LAPIC_ICR_DELIV_STAT) {
+        __asm__ volatile("pause");
+    }
 
-    if (dest_apic_id != LAPIC_ALL_HARTS && dest_apic_id != LAPIC_ALL_HARTS_BUT_ME) lapic_write(LAPIC_REG_ICR_HIGH, (dest_apic_id & 0xFFu) << 24);
+    if (dest_apic_id != LAPIC_ALL_HARTS &&
+        dest_apic_id != LAPIC_ALL_HARTS_BUT_ME) {
+        lapic_write(LAPIC_REG_ICR_HIGH, (dest_apic_id & 0xFFu) << 24);
+    }
 
     lapic_write(LAPIC_REG_ICR_LOW, vector |
-        (dest_apic_id == LAPIC_ALL_HARTS 
-            ? LAPIC_ICR_DEST_ALL 
-            : (dest_apic_id == LAPIC_ALL_HARTS_BUT_ME 
-               ? LAPIC_ICR_DEST_ALL_EXCLUDING_SELF 
+        (dest_apic_id == LAPIC_ALL_HARTS
+            ? LAPIC_ICR_DEST_ALL
+            : (dest_apic_id == LAPIC_ALL_HARTS_BUT_ME
+               ? LAPIC_ICR_DEST_ALL_EXCLUDING_SELF
                : 0)) |
         LAPIC_ICR_DEST_PHYSICAL);
 
-    while (lapic_read(LAPIC_REG_ICR_LOW) & LAPIC_ICR_DELIV_STAT) __asm__ volatile("pause");
+    while (lapic_read(LAPIC_REG_ICR_LOW) & LAPIC_ICR_DELIV_STAT) {
+        __asm__ volatile("pause");
+    }
 
     return NGS_OK;
 }
@@ -187,14 +205,15 @@ ngstatus_t lapic_ipi(uint32_t dest_apic_id, uint8_t vector) {
     if (!lapic_x2apic) return lapic_ipi_xapic(dest_apic_id, vector);
 
     uint64_t icr =
-        (dest_apic_id != LAPIC_ALL_HARTS && dest_apic_id != LAPIC_ALL_HARTS_BUT_ME
-         ? (uint64_t)dest_apic_id << 32
-         : 0) |
+        (dest_apic_id != LAPIC_ALL_HARTS &&
+         dest_apic_id != LAPIC_ALL_HARTS_BUT_ME
+            ? (uint64_t)dest_apic_id << 32
+            : 0) |
         LAPIC_ICR_DELIVERY_FIXED |
-        (dest_apic_id == LAPIC_ALL_HARTS 
-            ? LAPIC_ICR_DEST_ALL 
-            : (dest_apic_id == LAPIC_ALL_HARTS_BUT_ME 
-               ? LAPIC_ICR_DEST_ALL_EXCLUDING_SELF 
+        (dest_apic_id == LAPIC_ALL_HARTS
+            ? LAPIC_ICR_DEST_ALL
+            : (dest_apic_id == LAPIC_ALL_HARTS_BUT_ME
+               ? LAPIC_ICR_DEST_ALL_EXCLUDING_SELF
                : 0)) |
         LAPIC_ICR_DEST_PHYSICAL |
         vector;

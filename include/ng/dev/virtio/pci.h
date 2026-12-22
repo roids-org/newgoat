@@ -122,13 +122,16 @@ typedef struct {
 ngstatus_t virtio_pci_init(pcie_device_t *pci, virtio_pci_t *out);
 
 // VIRTIO_F_VERSION_1 is always requested: legacy devices aren't supported.
-ngstatus_t virtio_pci_negotiate(virtio_pci_t *dev, uint64_t wanted, uint64_t *accepted);
+ngstatus_t virtio_pci_negotiate(virtio_pci_t *dev, uint64_t wanted,
+                                uint64_t *accepted);
 
-ngstatus_t virtio_pci_setup_queue(virtio_pci_t *dev, uint16_t index, uint16_t max_size, virtq_t *out);
+ngstatus_t virtio_pci_setup_queue(virtio_pci_t *dev, uint16_t index,
+                                  uint16_t max_size, virtq_t *out);
 
 void virtio_pci_driver_ok(virtio_pci_t *dev);
 void virtio_pci_fail(virtio_pci_t *dev);
 
-ngstatus_t virtq_submit(virtq_t *queue, const virtq_buffer_t *buffers, size_t count, uint16_t *head);
+ngstatus_t virtq_submit(virtq_t *queue, const virtq_buffer_t *buffers,
+                        size_t count, uint16_t *head);
 
 ngstatus_t virtq_poll(virtq_t *queue, uint16_t *head, uint32_t *len);

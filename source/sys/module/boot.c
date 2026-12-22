@@ -15,7 +15,8 @@
 extern const ngmodule_desc_t *const __ng_builtin_modules_start[];
 extern const ngmodule_desc_t *const __ng_builtin_modules_end[];
 
-static ngstatus_t module_register_builtin(const ngmodule_desc_t *desc, ngmodule_t **out) {
+static ngstatus_t module_register_builtin(const ngmodule_desc_t *desc,
+                                          ngmodule_t **out) {
     auto status = module_check_desc(desc);
     if (status != NGS_OK) return status;
 
@@ -48,19 +49,26 @@ static const char *module_boot_name(size_t index, size_t builtin_count) {
     if (index < builtin_count) return __ng_builtin_modules_start[index]->name;
 
     limine_boot_file_t file;
-    return limine_boot_file(index - builtin_count, &file) == NGS_OK ? file.path : "(unknown)";
+    return limine_boot_file(index - builtin_count, &file) == NGS_OK
+               ? file.path
+               : "(unknown)";
 }
 
 static void module_start_or_dispose(ngmodule_t *module) {
     if (module_start(module) == NGS_OK) return;
 
     auto status = module_dispose(module);
-    if (status != NGS_OK) klerrr("Couldn't dispose of module %s: %s", module->desc->name, ngstatus_string(status));
+    if (status != NGS_OK) {
+        klerrr("Couldn't dispose of module %s: %s", module->desc->name,
+               ngstatus_string(status));
+    }
 }
 
-// Modules come in no particular order, so the pending ones are retried until a round makes no progress.
+// Modules come in no particular order, so the pending ones are retried until a
+// round makes no progress.
 ngstatus_t module_start_boot_modules() {
-    size_t builtin_count = __ng_builtin_modules_end - __ng_builtin_modules_start;
+    size_t builtin_count = __ng_builtin_modules_end -
+                           __ng_builtin_modules_start;
     size_t boot_count    = limine_boot_file_count();
     size_t total         = builtin_count + boot_count;
     if (!total) return NGS_OK;
@@ -72,11 +80,14 @@ ngstatus_t module_start_boot_modules() {
 
     bool *pending = hhdmptr(pending_phys);
 
-    // Other files, such as ramdisks, are for whoever asks for them with limine_boot_file().
+    // Other files, such as ramdisks, are for whoever asks for them with
+    // limine_boot_file().
     for (size_t i = 0; i < total; i++) {
         limine_boot_file_t file;
-        pending[i] = i < builtin_count || (limine_boot_file(i - builtin_count, &file) == NGS_OK &&
-                                           elf_validate((void *)file.address, file.size) != NGS_EXEC_NOT_MATCHING);
+        pending[i] = i < builtin_count ||
+                     (limine_boot_file(i - builtin_count, &file) == NGS_OK &&
+                      elf_validate((void *)file.address, file.size) !=
+                          NGS_EXEC_NOT_MATCHING);
     }
 
     for (auto progress = true; progress;) {
@@ -87,11 +98,14 @@ ngstatus_t module_start_boot_modules() {
 
             ngmodule_t *module;
             if (i < builtin_count) {
-                status = module_register_builtin(__ng_builtin_modules_start[i], &module);
+                status = module_register_builtin(__ng_builtin_modules_start[i],
+                                                 &module);
             } else {
                 limine_boot_file_t file;
                 status = limine_boot_file(i - builtin_count, &file);
-                if (status == NGS_OK) status = module_load(file.address, file.size, &module);
+                if (status == NGS_OK) {
+                    status = module_load(file.address, file.size, &module);
+                }
             }
 
             if (status == NGS_DEPENDENCIES_UNMET) continue;

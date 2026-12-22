@@ -29,7 +29,8 @@ static ngstatus_t module_resolve_nothing(const char *, void *, uint64_t *out) {
     return NGS_OK;
 }
 
-static bool module_find_export(const ng_export_t *exports, size_t count, const char *name, uint64_t *out) {
+static bool module_find_export(const ng_export_t *exports, size_t count,
+                               const char *name, uint64_t *out) {
     for (size_t i = 0; i < count; i++) {
         if (strcmp(exports[i].name, name)) continue;
 
@@ -40,16 +41,21 @@ static bool module_find_export(const ng_export_t *exports, size_t count, const c
     return false;
 }
 
-// Runs with module_lock held. Only the module's dependencies are searched, in the order it lists them.
+// Runs with module_lock held. Only the module's dependencies are searched, in
+// the order it lists them.
 static ngstatus_t module_resolve(const char *name, void *ctx, uint64_t *out) {
     const ngmodule_desc_t *desc = ctx;
 
     for (uint32_t i = 0; i < desc->dependency_count; i++) {
         auto dependency = module_find_locked(desc->dependencies[i]);
 
-        auto found = dependency->type == NGMODULE_DYNAMIC
-            ? module_find_export(dependency->exports, dependency->export_count, name, out)
-            : module_find_export(__ng_exports_start, __ng_exports_end - __ng_exports_start, name, out);
+        auto found =
+            dependency->type == NGMODULE_DYNAMIC
+                ? module_find_export(dependency->exports,
+                                     dependency->export_count, name, out)
+                : module_find_export(__ng_exports_start,
+                                     __ng_exports_end - __ng_exports_start,
+                                     name, out);
         if (found) return NGS_OK;
     }
 
@@ -85,7 +91,8 @@ static bool module_string_in_image(uintptr_t virt, size_t span,
         && strisvalid(string, span - (address - virt));
 }
 
-// A module's pointers are only checked to stay within its image, so that loading it can't fault.
+// A module's pointers are only checked to stay within its image, so that
+// loading it can't fault.
 static ngstatus_t module_check_pointers(const ngmodule_desc_t *desc,
     uintptr_t virt, size_t span) {
 
@@ -97,7 +104,9 @@ static ngstatus_t module_check_pointers(const ngmodule_desc_t *desc,
     if (desc->dependency_count) {
         auto list = (uintptr_t)desc->dependencies;
         if (list % alignof(const char *) ||
-            !module_in_image(virt, span, list, (size_t)desc->dependency_count * sizeof(const char *))) {
+            !module_in_image(virt, span, list,
+                             (size_t)desc->dependency_count *
+                                 sizeof(const char *))) {
             return NGS_EXEC_INVALID_FMT;
         }
 
@@ -227,8 +236,9 @@ ngstatus_t module_load(const uint8_t *base, size_t size, ngmodule_t **out) {
     module->pbase = (uintptr_t)phys;
     module->vbase = (uintptr_t)virt;
 
-    // The first pass only fills in the module's own pointers, so its descriptor can be read before its imports
-    // are known. Everything is written through the HHDM, so the mappings get their final permissions right away.
+    // The first pass only fills in the module's own pointers, so its descriptor
+    // can be read before its imports are known. Everything is written through
+    // the HHDM, so the mappings get their final permissions right away.
     auto hhdm = hhdmptr(phys);
     if ((status = elf_image_load(&img, hhdm)) != NGS_OK) return status;
     if ((status = elf_image_relocate(&img, hhdm, (uintptr_t)virt, module_resolve_nothing, nullptr)) != NGS_OK) return status;
@@ -238,12 +248,16 @@ ngstatus_t module_load(const uint8_t *base, size_t size, ngmodule_t **out) {
     module_mapctx_t map = { .phys = (uintptr_t)phys, .virt = (uintptr_t)virt };
     if ((status = elf_image_foreach_segment(&img, module_map_segment, &map)) != NGS_OK) return status;
 
-    auto desc = (const ngmodule_desc_t *)((uintptr_t)virt - img.vmin + desc_address);
+    auto desc =
+        (const ngmodule_desc_t *)((uintptr_t)virt - img.vmin + desc_address);
     if ((status = module_check_pointers(desc, (uintptr_t)virt, img.span)) != NGS_OK) return status;
     if ((status = module_check_desc(desc)) != NGS_OK) return status;
 
     module->desc = desc;
-    if (exports_size) module->exports = (const ng_export_t *)((uintptr_t)virt - img.vmin + exports_address);
+    if (exports_size) {
+        module->exports =
+            (const ng_export_t *)((uintptr_t)virt - img.vmin + exports_address);
+    }
 
     {
         scoped_spinlock_irqsr(&module_lock);
@@ -253,7 +267,10 @@ ngstatus_t module_load(const uint8_t *base, size_t size, ngmodule_t **out) {
         if ((status = elf_image_relocate(&img, hhdm, (uintptr_t)virt, module_resolve, (void *)desc)) != NGS_OK) return status;
 
         for (size_t i = 0; i < module->export_count; i++) {
-            if (!module_string_in_image((uintptr_t)virt, img.span, module->exports[i].name)) return NGS_EXEC_INVALID_FMT;
+            if (!module_string_in_image((uintptr_t)virt, img.span,
+                                        module->exports[i].name)) {
+                return NGS_EXEC_INVALID_FMT;
+            }
         }
 
         module_insert_locked(module);

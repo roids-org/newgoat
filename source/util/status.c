@@ -40,16 +40,18 @@ const char *ngstatus_string(ngstatus_t status) {
             return "The operation isn't implemented";
         case NGS_ACCESS_DENIED:
             return "Access denied";
-        
+
         case NGS_EXEC_NOT_MATCHING:
             return "The executable is not a match for this executable loader.";
         case NGS_EXEC_WRONG_ARCH:
-            return "The executable is not built for this machine's architecture.";
+            return "The executable is not built for this machine's "
+                   "architecture.";
         case NGS_EXEC_UNSUPPORTED_FMT:
-            return "The executable's format isn't supported by the executable loader.";
+            return "The executable's format isn't supported by the executable "
+                   "loader.";
         case NGS_EXEC_INVALID_FMT:
             return "The executable is invalid.";
-        
+
         default:
             return "An unknown error occurred";
     }

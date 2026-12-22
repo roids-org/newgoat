@@ -11,7 +11,8 @@
 #define RTC_PORT_INDEX 0x70
 #define RTC_PORT_DATA  0x71
 
-// Bit 7 of the index port disables NMIs. It is write-only, so it is always written as its default (disabled).
+// Bit 7 of the index port disables NMIs. It is write-only, so it is always
+// written as its default (disabled).
 #define RTC_INDEX_NMI_DISABLE (1u << 7)
 
 #define RTC_REG_SECONDS 0x00
@@ -55,7 +56,8 @@ static ngstatus_t rtc_read_date(date_fields_t *out_fields) {
     {
         scoped_spinlock_irqsr(&rtc_lock);
 
-        // Once UIP reads 0, no update starts for at least 488 µs, which is plenty for the reads below.
+        // Once UIP reads 0, no update starts for at least 488 µs, which is
+        // plenty for the reads below.
         while (rtc_read(RTC_REG_A) & RTC_A_UIP) __asm__ volatile("pause");
 
         second = rtc_read(RTC_REG_SECONDS);
@@ -81,7 +83,8 @@ static ngstatus_t rtc_read_date(date_fields_t *out_fields) {
         century = rtc_from_bcd(century);
     }
 
-    // Twelve-hour mode counts 12, 1, ..., 11, with 12 standing for midnight or noon.
+    // Twelve-hour mode counts 12, 1, ..., 11, with 12 standing for midnight or
+    // noon.
     if (!(reg_b & RTC_B_24H)) hour = hour % 12 + (pm ? 12 : 0);
 
     *out_fields = (date_fields_t) {
@@ -103,11 +106,14 @@ ngstatus_t rtc_init() {
 
     if (fadt->length >= FADT_BOOT_ARCH_OFFSET + sizeof(uint16_t)) {
         uint16_t boot_arch;
-        memcpy(&boot_arch, (const uint8_t *)fadt + FADT_BOOT_ARCH_OFFSET, sizeof(boot_arch));
+        memcpy(&boot_arch, (const uint8_t *)fadt + FADT_BOOT_ARCH_OFFSET,
+               sizeof(boot_arch));
         if (boot_arch & FADT_BOOT_ARCH_NO_CMOS) return NGS_NOT_FOUND;
     }
 
-    if (fadt->length > FADT_CENTURY_OFFSET) rtc_century_reg = ((const uint8_t *)fadt)[FADT_CENTURY_OFFSET];
+    if (fadt->length > FADT_CENTURY_OFFSET) {
+        rtc_century_reg = ((const uint8_t *)fadt)[FADT_CENTURY_OFFSET];
+    }
 
     spinlock_init(&rtc_lock);
     rtc_clock.read = rtc_read_date;

@@ -20,13 +20,12 @@ ngstatus_t mm_init() {
     auto kernel = module_get_kernel();
     if (!kernel) return NGS_NOT_INITIALIZED;
 
-
     void *vaa_page;
     if ((status = pmm_alloc_pages(1, &vaa_page)) != NGS_OK) return status;
 
     vaa_kernel_ctx = hhdmptr(vaa_page);
-    status = vaa_init(vaa_kernel_ctx, 
-        align_up(hhdm(pm_end), PAGE_SIZE_4K), 
+    status = vaa_init(vaa_kernel_ctx,
+        align_up(hhdm(pm_end), PAGE_SIZE_4K),
         kernel->vbase);
     if (status != NGS_OK) return status;
 

@@ -1,8 +1,13 @@
 #include "ansi.h"
 
 static void gfxterm_ansi_update_bold_foreground(gfxterm_t *term) {
-    if (term->current_fg_is_ansi_normal) term->current_fg = gfxterm_ansi_color(term, term->current_fg_ansi_index, term->bold);
-    else if (term->current_fg_is_default) term->current_fg = term->bold ? gfxterm_ansi_color(term, 7, true) : term->default_fg;
+    if (term->current_fg_is_ansi_normal) {
+        term->current_fg =
+            gfxterm_ansi_color(term, term->current_fg_ansi_index, term->bold);
+    } else if (term->current_fg_is_default) {
+        term->current_fg = term->bold ? gfxterm_ansi_color(term, 7, true)
+                                      : term->default_fg;
+    }
 }
 
 void gfxterm_ansi_handle_sgr(gfxterm_t *term) {
@@ -29,7 +34,8 @@ void gfxterm_ansi_handle_sgr(gfxterm_t *term) {
             term->current_fg_ansi_index = p - 30;
             term->current_fg_is_default = false;
             term->current_fg_is_ansi_normal = true;
-            term->current_fg = gfxterm_ansi_color(term, term->current_fg_ansi_index, term->bold);
+            term->current_fg = gfxterm_ansi_color(
+                term, term->current_fg_ansi_index, term->bold);
         } else if (p == 39) {
             term->current_fg_is_default = true;
             term->current_fg_is_ansi_normal = false;

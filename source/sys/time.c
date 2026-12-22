@@ -55,7 +55,8 @@ static const time_counter_t *time_best_counter(bool calibrated_only) {
     return best;
 }
 
-static ngstatus_t time_calibrate(time_counter_t *counter, const time_counter_t *reference) {
+static ngstatus_t time_calibrate(time_counter_t *counter,
+                                 const time_counter_t *reference) {
     uint64_t window = reference->frequency / TIME_CALIBRATION_DIVISOR;
 
     uint64_t reference_start = reference->read();
@@ -73,7 +74,8 @@ static ngstatus_t time_calibrate(time_counter_t *counter, const time_counter_t *
     counter->frequency = scaled / reference_elapsed;
     if (!counter->frequency) return NGS_FAILURE;
 
-    klinfo("Calibrated %s at %llu Hz against %s", counter->name, counter->frequency, reference->name);
+    klinfo("Calibrated %s at %llu Hz against %s", counter->name,
+           counter->frequency, reference->name);
     return NGS_OK;
 }
 
@@ -87,7 +89,8 @@ static ngstatus_t time_select_counter() {
 
         auto status = time_calibrate(counter, reference);
         if (status != NGS_OK) {
-            klwarn("Couldn't calibrate %s: %s", counter->name, ngstatus_string(status));
+            klwarn("Couldn't calibrate %s: %s", counter->name,
+                   ngstatus_string(status));
             counter->frequency = 0;
         }
     }
@@ -97,7 +100,9 @@ static ngstatus_t time_select_counter() {
 }
 
 ngstatus_t time_register_event_timer(const time_event_timer_t *timer) {
-    if (!timer || !timer->init_current_hart || !timer->arm) return NGS_INVALID_PARAMETER;
+    if (!timer || !timer->init_current_hart || !timer->arm) {
+        return NGS_INVALID_PARAMETER;
+    }
     if (time_timer) return NGS_ALREADY_EXISTS;
 
     time_timer = timer;
@@ -106,7 +111,8 @@ ngstatus_t time_register_event_timer(const time_event_timer_t *timer) {
 
 uint64_t time_since_boot() {
     if (!time_counter_mult) return 0;
-    return time_scale(time_counter->read() - time_boot_ticks, time_counter_mult);
+    return time_scale(time_counter->read() - time_boot_ticks,
+                      time_counter_mult);
 }
 
 // Raw clock source ticks, which are finer than nanoseconds on fast counters.
@@ -128,7 +134,8 @@ static void time_arm_next(time_hart_t *hart) {
     if (!hart->events) return;
 
     uint64_t now = time_since_boot();
-    time_timer->arm(hart->events->deadline > now ? hart->events->deadline - now : 0);
+    time_timer->arm(hart->events->deadline > now ? hart->events->deadline - now
+                                                 : 0);
 }
 
 ngstatus_t time_event_schedule(time_event_t *event, uint64_t deadline) {
@@ -180,7 +187,8 @@ void time_event_timer_fired() {
 
     time_hart_t *hart = &mp_hart->time;
 
-    // Callbacks run without the lock held, so they can schedule events themselves.
+    // Callbacks run without the lock held, so they can schedule events
+    // themselves.
     for (;;) {
         irq_state_t irq_state;
         spinlock_acquire_irqsave(&hart->lock, &irq_state);
@@ -227,7 +235,8 @@ ngstatus_t time_init() {
     if (!time_counter_mult) return NGS_UNSUPPORTED;
 
     time_boot_ticks = time_counter->read();
-    klinfo("Clock source: %s (%llu Hz)", time_counter->name, time_counter->frequency);
+    klinfo("Clock source: %s (%llu Hz)", time_counter->name,
+           time_counter->frequency);
 
     status = arch_time_init_event_timer();
     if (status != NGS_OK) return status;

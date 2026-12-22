@@ -7,8 +7,8 @@
 #include <ng/sync/spinlock.h>
 #include <stddefer.h>
 
-#define HEAP_MAGIC       0x4B4D454D434F4E54ull
-#define HEAP_BLOCK_MAGIC 0x4B4D454D424C4F43ull
+#define HEAP_MAGIC       0x4B4D'454D'434F'4E54ull
+#define HEAP_BLOCK_MAGIC 0x4B4D'454D'424C'4F43ull
 
 #define HEAP_ALIGN       16
 #define HEAP_HEADER_SIZE 16
@@ -168,9 +168,13 @@ ngstatus_t heap_init(heap_context_t *context, pagemap_t *pm,
 ngstatus_t kmalloc(heap_context_t *context, size_t size, void **out_ptr) {
     if (!out_ptr) return NGS_INVALID_PARAMETER;
     *out_ptr = nullptr;
-    if (!context || context->magic != HEAP_MAGIC || !size) return NGS_INVALID_PARAMETER;
+    if (!context || context->magic != HEAP_MAGIC || !size) {
+        return NGS_INVALID_PARAMETER;
+    }
 
-    if (size > SIZE_MAX - HEAP_OVERHEAD - HEAP_ALIGN) return NGS_INVALID_PARAMETER;
+    if (size > SIZE_MAX - HEAP_OVERHEAD - HEAP_ALIGN) {
+        return NGS_INVALID_PARAMETER;
+    }
 
     scoped_spinlock_irqsr(&context->spinlock);
 
@@ -224,7 +228,9 @@ ngstatus_t kmalloc(heap_context_t *context, size_t size, void **out_ptr) {
 }
 
 ngstatus_t kfree(heap_context_t *context, void *ptr) {
-    if (!context || context->magic != HEAP_MAGIC || !ptr) return NGS_INVALID_PARAMETER;
+    if (!context || context->magic != HEAP_MAGIC || !ptr) {
+        return NGS_INVALID_PARAMETER;
+    }
 
     uintptr_t addr = (uintptr_t)ptr;
 

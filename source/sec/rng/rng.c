@@ -11,9 +11,10 @@
 
 #define KLOG_COMPONENT "k/sec/rng"
 
-// Extension: fast-key-erasure ChaCha20 (https://blog.cr.yp.to/20170723-random.html).
-// Each chunk is generated with the current key, starting at block 0; the first
-// 32 bytes of block 0 become the next key and are never output.
+// Extension: fast-key-erasure ChaCha20
+// (https://blog.cr.yp.to/20170723-random.html). Each chunk is generated with
+// the current key, starting at block 0; the first 32 bytes of block 0 become
+// the next key and are never output.
 #define RNG_CHUNK_SIZE   4096
 #define RNG_RESEED_BYTES (1024 * 1024)
 
@@ -28,7 +29,8 @@
 
 static const char RNG_EPOOL_CONTEXT[] = "newgoat rng chacha20 key";
 
-// Every chunk uses a fresh key, so a fixed nonce never repeats a (key, nonce) pair.
+// Every chunk uses a fresh key, so a fixed nonce never repeats a (key, nonce)
+// pair.
 static const uint8_t RNG_NONCE[CHACHA20_NONCE_SIZE] = {};
 
 struct rng_state {
@@ -53,15 +55,17 @@ static bool rng_feed_hwentropy() {
     _Defer { memzero_explicit(e, sizeof(e)); }
 
     if (arch_random(e, RNG_HWENTROPY_SIZE) != NGS_OK) {
-        klwarn("Could not feed hardware entropy to the RNG epool: arch_random fail");
+        klwarn("Could not feed hardware entropy to the RNG epool: arch_random "
+               "fail");
         return false;
     }
 
-    if (epool_add_trusted(epool_global(), 
+    if (epool_add_trusted(epool_global(),
         RNG_SOURCE_HARDWARE,
         e, RNG_HWENTROPY_SIZE) != NGS_OK) {
 
-        klwarn("Could not feed hardware entropy to the RNG epool: epool_add_trusted fail");
+        klwarn("Could not feed hardware entropy to the RNG epool: "
+               "epool_add_trusted fail");
         return false;
     }
 
@@ -70,36 +74,42 @@ static bool rng_feed_hwentropy() {
 
 static bool rng_feed_boomentropy() {
     if (!bootentropy.response || !bootentropy.response->values) {
-        klwarn("Could not feed boot entropy to the RNG epool: Limine didn't give entropy.");
+        klwarn("Could not feed boot entropy to the RNG epool: Limine didn't "
+               "give entropy.");
         return false;
     }
 
     if (bootentropy.response->value_count != bootentropy.value_count) {
-        klwarn("Could not feed boot entropy to the RNG epool: Limine didn't give the requested entropy value count.");
+        klwarn("Could not feed boot entropy to the RNG epool: Limine didn't "
+               "give the requested entropy value count.");
         return false;
     }
 
-    if (epool_add_trusted(epool_global(), 
-        RNG_SOURCE_BOOT,
-        bootentropy.response->values, sizeof(uint64_t) * bootentropy.response->value_count) != NGS_OK) {
+    if (epool_add_trusted(
+            epool_global(), RNG_SOURCE_BOOT, bootentropy.response->values,
+            sizeof(uint64_t) * bootentropy.response->value_count) != NGS_OK) {
 
-        klwarn("Could not feed boot entropy to the RNG epool: epool_add_trusted fail");
+        klwarn("Could not feed boot entropy to the RNG epool: "
+               "epool_add_trusted fail");
         return false;
     }
 
-    memzero_explicit(bootentropy.response->values, sizeof(uint64_t) * bootentropy.response->value_count);
+    memzero_explicit(bootentropy.response->values,
+                     sizeof(uint64_t) * bootentropy.response->value_count);
     bootentropy.response->value_count = 0;
     bootentropy.value_count = 0;
     return true;
 }
 
-// Untrusted: without health tests, a stuck or coarse clock source would go unnoticed.
+// Untrusted: without health tests, a stuck or coarse clock source would go
+// unnoticed.
 static void rng_feed_jitter() {
     uint64_t deltas[RNG_JITTER_BATCH];
     _Defer { memzero_explicit(deltas, sizeof(deltas)); }
 
     if (!time_ticks()) {
-        klwarn("Could not feed timing jitter to the RNG epool: no clock source");
+        klwarn(
+            "Could not feed timing jitter to the RNG epool: no clock source");
         return;
     }
 
@@ -117,8 +127,10 @@ static void rng_feed_jitter() {
         deltas[sample % RNG_JITTER_BATCH] = time_ticks() - start;
         if (sample % RNG_JITTER_BATCH != RNG_JITTER_BATCH - 1) continue;
 
-        if (epool_add(epool_global(), RNG_SOURCE_JITTER, deltas, sizeof(deltas)) != NGS_OK) {
-            klwarn("Could not feed timing jitter to the RNG epool: epool_add fail");
+        if (epool_add(epool_global(), RNG_SOURCE_JITTER, deltas,
+                      sizeof(deltas)) != NGS_OK) {
+            klwarn("Could not feed timing jitter to the RNG epool: epool_add "
+                   "fail");
             return;
         }
     }
@@ -128,7 +140,8 @@ static ngstatus_t rng_reseed_locked() {
     uint8_t fresh[CHACHA20_KEY_SIZE];
     _Defer { memzero_explicit(fresh, sizeof(fresh)); }
 
-    auto status = epool_extract(epool_global(), RNG_EPOOL_CONTEXT, fresh, sizeof(fresh));
+    auto status =
+        epool_extract(epool_global(), RNG_EPOOL_CONTEXT, fresh, sizeof(fresh));
     if (status != NGS_OK) return status;
 
     for (size_t i = 0; i < sizeof(fresh); i++) g_rng.key[i] ^= fresh[i];
@@ -152,7 +165,8 @@ static void rng_generate_locked(uint8_t *dst, size_t len) {
         // Keystream from block 1 onwards, written straight into dst.
         // Can't fail: pointers are valid and the counter can't wrap.
         memset(dst + head, 0, len - head);
-        (void) chacha20_xor(g_rng.key, 1, RNG_NONCE, dst + head, dst + head, len - head);
+        (void)chacha20_xor(g_rng.key, 1, RNG_NONCE, dst + head, dst + head,
+                           len - head);
     }
 
     memcpy(g_rng.key, block, CHACHA20_KEY_SIZE);
@@ -207,7 +221,9 @@ void rng_reseed() {
 
 void rng_init() {
     auto status = chacha20_selftest();
-    if (status != NGS_OK) kabort("ChaCha20 self-test failed: %s", ngstatus_string(status));
+    if (status != NGS_OK) {
+        kabort("ChaCha20 self-test failed: %s", ngstatus_string(status));
+    }
 
     epool_init(epool_global());
 
@@ -215,6 +231,11 @@ void rng_init() {
     bool hw_seeded = rng_feed_hwentropy();
     rng_feed_jitter();
 
-    if (!boot_seeded && !hw_seeded) klcrit("The RNG has no trusted seed: random numbers are unavailable.");
-    else if (!hw_seeded) klcrit("Limine's boot entropy is the only trusted RNG seed: random numbers are only as unpredictable as the bootloader made them.");
+    if (!boot_seeded && !hw_seeded) {
+        klcrit("The RNG has no trusted seed: random numbers are unavailable.");
+    } else if (!hw_seeded) {
+        klcrit(
+            "Limine's boot entropy is the only trusted RNG seed: random "
+            "numbers are only as unpredictable as the bootloader made them.");
+    }
 }

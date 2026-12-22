@@ -55,7 +55,9 @@ void gfxterm_ansi_handle_byte(gfxterm_t *term, uint8_t b) {
         if (b >= '0' && b <= '9') {
             if (term->csi_param_count == 0) term->csi_param_count = 1;
             size_t i = term->csi_param_count - 1;
-            if (i < 16) term->csi_params[i] = term->csi_params[i] * 10 + (b - '0');
+            if (i < 16) {
+                term->csi_params[i] = term->csi_params[i] * 10 + (b - '0');
+            }
             return;
         }
         if (b == ';') {
@@ -71,7 +73,9 @@ void gfxterm_ansi_handle_byte(gfxterm_t *term, uint8_t b) {
             return;
         }
         if (b >= 0x40 && b <= 0x7E) {
-            if (!term->csi_private && !term->csi_intermediate) gfxterm_handle_csi(term, (char)b);
+            if (!term->csi_private && !term->csi_intermediate) {
+                gfxterm_handle_csi(term, (char)b);
+            }
             gfxterm_ansi_reset_parser(term);
             return;
         }

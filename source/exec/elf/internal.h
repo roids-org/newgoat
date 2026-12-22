@@ -20,7 +20,8 @@ typedef struct {
 
 ngstatus_t elf_reloc_amd64(const elf_reloc_t *reloc);
 
-static inline bool elf_in_bounds(uint64_t offset, uint64_t size, uint64_t buf_size) {
+static inline bool elf_in_bounds(uint64_t offset, uint64_t size,
+                                 uint64_t buf_size) {
     return offset <= buf_size && size <= buf_size - offset;
 }
 

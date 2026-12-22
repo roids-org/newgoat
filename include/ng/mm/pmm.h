@@ -11,9 +11,9 @@
 #define PMM_UNIT_SIZE 256
 #define PMM_UNITS_PER_PAGE (PMM_PAGE_SIZE / PMM_UNIT_SIZE)
 
-#define PMM_BYTES_TO_UNITS(bytes)  div_round_up((uint64_t)(bytes), PMM_UNIT_SIZE)
+#define PMM_BYTES_TO_UNITS(bytes) div_round_up((uint64_t)(bytes), PMM_UNIT_SIZE)
 #define PMM_PAGES_TO_UNITS(pages)  ((uint64_t)(pages) * PMM_UNITS_PER_PAGE)
-#define PMM_BYTES_TO_PAGES(bytes)  div_round_up((uint64_t)(bytes), PMM_PAGE_SIZE)
+#define PMM_BYTES_TO_PAGES(bytes) div_round_up((uint64_t)(bytes), PMM_PAGE_SIZE)
 #define PMM_UNITS_TO_BYTES(units)  ((uint64_t)(units) * PMM_UNIT_SIZE)
 
 extern uint64_t hhdm_offset;
@@ -41,7 +41,8 @@ ngstatus_t pmm_free(void *addr, uint64_t units);
 
 ngstatus_t pmm_get_range(uint64_t *base, uint64_t *end);
 
-#define pmm_alloc_bytes(bytes, out_addr) pmm_alloc(PMM_BYTES_TO_UNITS(bytes), (out_addr))
+#define pmm_alloc_bytes(bytes, out_addr)                                       \
+    pmm_alloc(PMM_BYTES_TO_UNITS(bytes), (out_addr))
 #define pmm_free_bytes(addr, bytes) pmm_free((addr), PMM_BYTES_TO_UNITS(bytes))
 
 #define pmm_alloc_pages(pages, out_addr)                                       \
@@ -88,5 +89,10 @@ ngstatus_t pmm_get_range(uint64_t *base, uint64_t *end);
 
 #define hhdm(addr) ((addr) < hhdm_offset  ? (addr) + hhdm_offset : (addr))
 #define phys(addr) ((addr) >= hhdm_offset ? (addr) - hhdm_offset : (addr))
-#define hhdmptr(ptr) ((uintptr_t)(ptr) < hhdm_offset  ? (void*)((uintptr_t)(ptr) + hhdm_offset) : (ptr))
-#define physptr(ptr) ((uintptr_t)(ptr) >= hhdm_offset ? (void*)((uintptr_t)(ptr) - hhdm_offset) : (ptr))
+#define hhdmptr(ptr)                                                           \
+    ((uintptr_t)(ptr) < hhdm_offset ? (void *)((uintptr_t)(ptr) + hhdm_offset) \
+                                    : (ptr))
+#define physptr(ptr)                                                           \
+    ((uintptr_t)(ptr) >= hhdm_offset                                           \
+         ? (void *)((uintptr_t)(ptr) - hhdm_offset)                            \
+         : (ptr))

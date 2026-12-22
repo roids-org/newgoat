@@ -96,7 +96,9 @@ static ngstatus_t gfxvt_init(vt_t *self) {
     if (gfxvt_ready) return NGS_OK;
 
     struct limine_framebuffer_response *response = framebuffer_request.response;
-    if (!response || !response->framebuffer_count || !response->framebuffers) return NGS_EXPECTATION_FAILED;
+    if (!response || !response->framebuffer_count || !response->framebuffers) {
+        return NGS_EXPECTATION_FAILED;
+    }
 
     struct limine_framebuffer *framebuffer = nullptr;
     for (size_t i = 0; i < response->framebuffer_count; i++) {
@@ -113,7 +115,10 @@ static ngstatus_t gfxvt_init(vt_t *self) {
 
     gfxvt_heap_off = 0;
     psf_alloc_t psf_alloc = {.malloc = gfxvt_malloc, .free = gfxvt_free};
-    if (!psf_load(&gfxvt_font, gfxvt_spleen_psfu, sizeof(gfxvt_spleen_psfu), psf_alloc)) return NGS_EXPECTATION_FAILED;
+    if (!psf_load(&gfxvt_font, gfxvt_spleen_psfu, sizeof(gfxvt_spleen_psfu),
+                  psf_alloc)) {
+        return NGS_EXPECTATION_FAILED;
+    }
 
     gfxterm_fb_t fb = {
         .address = (uint32_t *)framebuffer->address,
@@ -129,7 +134,10 @@ static ngstatus_t gfxvt_init(vt_t *self) {
     };
 
     gfxterm_alloc_t term_alloc = {.malloc = gfxvt_malloc, .free = gfxvt_free};
-    if (!gfxterm_init(&gfxvt_term, fb, term_alloc, &gfxvt_font, ansi_colors, ansi_bright_colors, gfxvt_fg, gfxvt_bg)) return NGS_EXPECTATION_FAILED;
+    if (!gfxterm_init(&gfxvt_term, fb, term_alloc, &gfxvt_font, ansi_colors,
+                      ansi_bright_colors, gfxvt_fg, gfxvt_bg)) {
+        return NGS_EXPECTATION_FAILED;
+    }
 
     gfxvt_ready = true;
     return NGS_OK;

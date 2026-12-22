@@ -50,9 +50,11 @@ ngstatus_t mmu_pm_activate(pagemap_t *pm) {
     return mmu_pm_arch_activate(pm);
 }
 
-static ngstatus_t mmu_map_kernel_segment(size_t offset, size_t size, mmap_prot_t prot, void *ctx) {
+static ngstatus_t mmu_map_kernel_segment(size_t offset, size_t size,
+                                         mmap_prot_t prot, void *ctx) {
     mmu_kernel_map_t *map = ctx;
-    return mmu_map_region(pm_kernel, map->vbase + offset, map->pbase + offset, prot, cache_default, size);
+    return mmu_map_region(pm_kernel, map->vbase + offset, map->pbase + offset,
+                          prot, cache_default, size);
 }
 
 ngstatus_t mmu_init() {
@@ -73,7 +75,8 @@ ngstatus_t mmu_init() {
     return NGS_OK;
 }
 
-ngstatus_t mmu_map_region(pagemap_t *pm, uintptr_t virtbase, uintptr_t physbase, mmap_prot_t prot, mmap_cache_t cache, size_t size) {
+ngstatus_t mmu_map_region(pagemap_t *pm, uintptr_t virtbase, uintptr_t physbase,
+                          mmap_prot_t prot, mmap_cache_t cache, size_t size) {
     uintptr_t virt = virtbase;
     uintptr_t phys = physbase;
     size_t remaining = size;
@@ -92,7 +95,8 @@ ngstatus_t mmu_map_region(pagemap_t *pm, uintptr_t virtbase, uintptr_t physbase,
             page_bytes = PAGE_SIZE_2M;
         }
 
-        ngstatus_t status = mmu_map_single(pm, virt, phys, prot, cache, mapping_size);
+        ngstatus_t status =
+            mmu_map_single(pm, virt, phys, prot, cache, mapping_size);
         if (status != NGS_OK) return status;
 
         if (remaining <= page_bytes) break;
@@ -104,35 +108,47 @@ ngstatus_t mmu_map_region(pagemap_t *pm, uintptr_t virtbase, uintptr_t physbase,
     return NGS_OK;
 }
 
-ngstatus_t mmu_map_single(pagemap_t *pm, uintptr_t virt, uintptr_t phys, mmap_prot_t prot, mmap_cache_t cache, mmu_size_t size) {
-    if (!pm || !pm->ptr || !virt || !(prot & prot_read)) return NGS_INVALID_PARAMETER;
+ngstatus_t mmu_map_single(pagemap_t *pm, uintptr_t virt, uintptr_t phys,
+                          mmap_prot_t prot, mmap_cache_t cache,
+                          mmu_size_t size) {
+    if (!pm || !pm->ptr || !virt || !(prot & prot_read)) {
+        return NGS_INVALID_PARAMETER;
+    }
 
     auto page_bytes = mmu_page_bytes(size);
     if (virt % page_bytes || phys % page_bytes) return NGS_INVALID_PARAMETER;
 
     auto replaced = false;
-    auto status = mmu_arch_map_single(pm, virt, phys, prot, cache, size, &replaced);
-    if (status == NGS_OK && replaced) mmu_arch_invalidate_remote(virt, page_bytes);
+    auto status =
+        mmu_arch_map_single(pm, virt, phys, prot, cache, size, &replaced);
+    if (status == NGS_OK && replaced) {
+        mmu_arch_invalidate_remote(virt, page_bytes);
+    }
     return status;
 }
 
 ngstatus_t mmu_unmap_single(pagemap_t *pm, uintptr_t virt, mmu_size_t size) {
     auto status = mmu_arch_unmap_single(pm, virt, size);
-    if (status == NGS_OK) mmu_arch_invalidate_remote(virt, mmu_page_bytes(size));
+    if (status == NGS_OK) {
+        mmu_arch_invalidate_remote(virt, mmu_page_bytes(size));
+    }
     return status;
 }
 
 ngstatus_t mmu_unmap_region(pagemap_t *pm, uintptr_t virtbase, size_t size) {
-    if (!pm || virtbase % PAGE_SIZE_4K || size % PAGE_SIZE_4K) return NGS_INVALID_PARAMETER;
+    if (!pm || virtbase % PAGE_SIZE_4K || size % PAGE_SIZE_4K) {
+        return NGS_INVALID_PARAMETER;
+    }
     if (virtbase > UINTPTR_MAX - size) return NGS_INVALID_PARAMETER;
 
     static const mmu_size_t sizes[] = { size_1g, size_2m, size_4k };
-    static const size_t     bytes[] = { PAGE_SIZE_1G, PAGE_SIZE_2M, PAGE_SIZE_4K };
+    static const size_t bytes[] = { PAGE_SIZE_1G, PAGE_SIZE_2M, PAGE_SIZE_4K };
 
     auto virt = virtbase;
     auto end  = virtbase + size;
 
-    // A single invalidation covers the whole region, including what was unmapped before a failure.
+    // A single invalidation covers the whole region, including what was
+    // unmapped before a failure.
     _Defer mmu_arch_invalidate_remote(virtbase, virt - virtbase);
 
     while (virt < end) {
@@ -140,7 +156,8 @@ ngstatus_t mmu_unmap_region(pagemap_t *pm, uintptr_t virtbase, size_t size) {
         auto step   = PAGE_SIZE_4K;
 
         // The page sizes used when mapping aren't known.
-        for (size_t i = 0; i < _Countof(sizes) && status == NGS_NOT_FOUND; i++) {
+        for (size_t i = 0; i < _Countof(sizes) && status == NGS_NOT_FOUND;
+             i++) {
             if (end - virt < bytes[i] || virt % bytes[i]) continue;
 
             status = mmu_arch_unmap_single(pm, virt, sizes[i]);

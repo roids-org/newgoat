@@ -44,7 +44,8 @@ static uint32_t read_le32(const uint8_t *p) {
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-static bool utf8_decode_one(const uint8_t *data, size_t size, size_t *off, uint32_t *cp) {
+static bool utf8_decode_one(const uint8_t *data, size_t size, size_t *off,
+                            uint32_t *cp) {
     if (*off >= size) return false;
 
     uint8_t b0 = data[*off];
@@ -66,7 +67,7 @@ static bool utf8_decode_one(const uint8_t *data, size_t size, size_t *off, uint3
         *cp = b0 & 0x0F;
     } else if ((b0 & 0xF8) == 0xF0) {
         len = 4;
-        min = 0x10000;
+        min = 0x1'0000;
         *cp = b0 & 0x07;
     } else {
         (*off)++;
@@ -90,7 +91,7 @@ static bool utf8_decode_one(const uint8_t *data, size_t size, size_t *off, uint3
         *cp = (*cp << 6) | (bx & 0x3F);
     }
 
-    if (*cp < min || *cp > 0x10FFFF || (*cp >= 0xD800 && *cp <= 0xDFFF)) {
+    if (*cp < min || *cp > 0x10'FFFF || (*cp >= 0xD800 && *cp <= 0xDFFF)) {
         (*off)++;
         *cp = 0xFFFD;
         return true;
@@ -103,14 +104,19 @@ static bool utf8_decode_one(const uint8_t *data, size_t size, size_t *off, uint3
 static void map_codepoint(psf_font_t *font, uint32_t cp, uint32_t glyph) {
     if (cp >= font->unicode_map_size) return;
     if (glyph > 0xFFFE) return;
-    if (font->unicode_map[cp] == 0xFFFF) font->unicode_map[cp] = (uint16_t)glyph;
+    if (font->unicode_map[cp] == 0xFFFF) {
+        font->unicode_map[cp] = (uint16_t)glyph;
+    }
 }
 
-static bool build_unicode_map_psf1(psf_font_t *font, size_t table_off, psf_alloc_t alloc) {
-    font->unicode_map_size = 0x110000;
+static bool build_unicode_map_psf1(psf_font_t *font, size_t table_off,
+                                   psf_alloc_t alloc) {
+    font->unicode_map_size = 0x11'0000;
     font->unicode_map = alloc.malloc(font->unicode_map_size * sizeof(uint16_t));
     if (!font->unicode_map) return false;
-    for (uint32_t i = 0; i < font->unicode_map_size; i++) font->unicode_map[i] = 0xFFFF;
+    for (uint32_t i = 0; i < font->unicode_map_size; i++) {
+        font->unicode_map[i] = 0xFFFF;
+    }
 
     size_t off = table_off;
     uint32_t glyph = 0;
@@ -137,11 +143,14 @@ static bool build_unicode_map_psf1(psf_font_t *font, size_t table_off, psf_alloc
     return true;
 }
 
-static bool build_unicode_map_psf2(psf_font_t *font, size_t table_off, psf_alloc_t alloc) {
-    font->unicode_map_size = 0x110000;
+static bool build_unicode_map_psf2(psf_font_t *font, size_t table_off,
+                                   psf_alloc_t alloc) {
+    font->unicode_map_size = 0x11'0000;
     font->unicode_map = alloc.malloc(font->unicode_map_size * sizeof(uint16_t));
     if (!font->unicode_map) return false;
-    for (uint32_t i = 0; i < font->unicode_map_size; i++) font->unicode_map[i] = 0xFFFF;
+    for (uint32_t i = 0; i < font->unicode_map_size; i++) {
+        font->unicode_map[i] = 0xFFFF;
+    }
 
     size_t off = table_off;
     uint32_t glyph = 0;
@@ -170,7 +179,8 @@ static bool build_unicode_map_psf2(psf_font_t *font, size_t table_off, psf_alloc
     return true;
 }
 
-bool psf_load(psf_font_t *font, const uint8_t *data, size_t size, psf_alloc_t alloc) {
+bool psf_load(psf_font_t *font, const uint8_t *data, size_t size,
+              psf_alloc_t alloc) {
     if (!font || !data || size < 4 || !alloc.malloc) return false;
     memset(font, 0, sizeof(*font));
     font->data = data;
@@ -190,13 +200,17 @@ bool psf_load(psf_font_t *font, const uint8_t *data, size_t size, psf_alloc_t al
         font->width = 8;
         font->height = h.charsize;
         font->bytes_per_line = 1;
-        font->has_unicode_table = (h.mode & (PSF1_MODEHASTAB | PSF1_MODEHASSEQ)) != 0;
+        font->has_unicode_table =
+            (h.mode & (PSF1_MODEHASTAB | PSF1_MODEHASSEQ)) != 0;
 
         size_t glyphs_off = sizeof(psf1_header_t);
         size_t glyphs_size = (size_t)font->glyph_count * font->glyph_size;
         if (glyphs_off + glyphs_size > size) return false;
 
-        if (font->has_unicode_table) return build_unicode_map_psf1(font, glyphs_off + glyphs_size, alloc);
+        if (font->has_unicode_table) {
+            return build_unicode_map_psf1(font, glyphs_off + glyphs_size,
+                                          alloc);
+        }
         return true;
     }
 
@@ -214,8 +228,12 @@ bool psf_load(psf_font_t *font, const uint8_t *data, size_t size, psf_alloc_t al
         h.width = read_le32(data + 28);
 
         if (h.version > 0) return false;
-        if (h.headersize < sizeof(psf2_header_t) || h.headersize > size) return false;
-        if (h.length == 0 || h.charsize == 0 || h.height == 0 || h.width == 0) return false;
+        if (h.headersize < sizeof(psf2_header_t) || h.headersize > size) {
+            return false;
+        }
+        if (h.length == 0 || h.charsize == 0 || h.height == 0 || h.width == 0) {
+            return false;
+        }
 
         font->glyph_count = h.length;
         font->glyph_size = h.charsize;
@@ -224,14 +242,22 @@ bool psf_load(psf_font_t *font, const uint8_t *data, size_t size, psf_alloc_t al
         font->bytes_per_line = (h.width + 7) / 8;
         font->has_unicode_table = (h.flags & PSF2_HAS_UNICODE_TABLE) != 0;
 
-        if (font->bytes_per_line == 0 || font->height > UINT32_MAX / font->bytes_per_line) return false;
-        if (font->glyph_size < font->bytes_per_line * font->height) return false;
+        if (font->bytes_per_line == 0 ||
+            font->height > UINT32_MAX / font->bytes_per_line) {
+            return false;
+        }
+        if (font->glyph_size < font->bytes_per_line * font->height) {
+            return false;
+        }
 
         size_t glyphs_size = (size_t)font->glyph_count * font->glyph_size;
         if (glyphs_size / font->glyph_size != font->glyph_count) return false;
         if ((size_t)h.headersize + glyphs_size > size) return false;
 
-        if (font->has_unicode_table) return build_unicode_map_psf2(font, (size_t)h.headersize + glyphs_size, alloc);
+        if (font->has_unicode_table) {
+            return build_unicode_map_psf2(
+                font, (size_t)h.headersize + glyphs_size, alloc);
+        }
         return true;
     }
 

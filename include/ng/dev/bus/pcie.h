@@ -74,7 +74,8 @@ void     pcie_cfg_write16(pcie_device_t *dev, uint16_t offset, uint16_t value);
 void     pcie_cfg_write32(pcie_device_t *dev, uint16_t offset, uint32_t value);
 
 // Iterates the capability list: pass 0 as start to get the first match.
-ngstatus_t pcie_find_capability(pcie_device_t *dev, uint8_t id, uint8_t start, uint8_t *out);
+ngstatus_t pcie_find_capability(pcie_device_t *dev, uint8_t id, uint8_t start,
+                                uint8_t *out);
 
 void       pcie_enable(pcie_device_t *dev, uint16_t command_bits);
 ngstatus_t pcie_map_bar_range(pcie_device_t *dev, uint8_t bar, uint64_t offset,
