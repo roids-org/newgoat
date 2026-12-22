@@ -1,5 +1,6 @@
 #pragma once
 
+#include <elf.h>
 #include <ng/exec/elf.h>
 #include <ng/status.h>
 #include <stdbool.h>
@@ -20,15 +21,23 @@ typedef struct {
 
 ngstatus_t elf_reloc_amd64(const elf_reloc_t *reloc);
 
+// The program header table must have been validated.
+const Elf64_Phdr *elf_find_phdr(const Elf64_Ehdr *ehdr, Elf64_Word type);
+
 static inline bool elf_in_bounds(uint64_t offset, uint64_t size,
                                  uint64_t buf_size) {
     return offset <= buf_size && size <= buf_size - offset;
 }
 
+static inline bool elf_image_contains(const elf_image_t *img, uint64_t vaddr,
+                                      uint64_t size) {
+    return vaddr >= img->vmin &&
+           elf_in_bounds(vaddr - img->vmin, size, img->span);
+}
+
 static inline void *elf_image_ptr(const elf_image_t *img, void *dest,
                                   uint64_t vaddr, uint64_t size) {
-    if (vaddr < img->vmin) return nullptr;
-    if (!elf_in_bounds(vaddr - img->vmin, size, img->span)) return nullptr;
+    if (!elf_image_contains(img, vaddr, size)) return nullptr;
 
     return (uint8_t *)dest + (vaddr - img->vmin);
 }

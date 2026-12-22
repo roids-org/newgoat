@@ -12,7 +12,7 @@
 
 #define KLOG_COMPONENT "k/exec/elf"
 
-constexpr unsigned char elf_current_machine =
+static constexpr Elf64_Half elf_current_machine =
 #ifdef __x86_64__
     EM_X86_64;
 #elif defined(__aarch64__)
@@ -23,58 +23,45 @@ constexpr unsigned char elf_current_machine =
     #error "Don't be silly, build Newgoat for a supported architecture."
 #endif
 
-static ngstatus_t elf_lookup_first_phdr(
-    void *base, Elf64_Ehdr *ehdr,
-    Elf64_Word phdr_type,
-    Elf64_Phdr **out) {
+typedef struct {
+    const Elf64_Sym *syms;
+    size_t           count;
+    const char      *strings;
+    size_t           strings_size;
+} elf_symtab_t;
 
-    for (auto i = 0u; i < ehdr->e_phnum; i++) {
-        auto phdr =
-            (Elf64_Phdr *)(base + ehdr->e_phoff + (i * ehdr->e_phentsize));
-
-        if (phdr->p_type == phdr_type) {
-            if (out) *out = phdr;
-            return NGS_OK;
-        }
-    }
-
-    return NGS_NOT_FOUND;
-}
-
-ngstatus_t elf_dyntab_lookup(Elf64_Dyn *dyn, size_t count, Elf64_Sxword tag,
-    Elf64_Xword *outval,
-    Elf64_Addr *outaddr) {
-
-    for (size_t i = 0; i < count && dyn[i].d_tag != DT_NULL; i++) {
-        if (dyn[i].d_tag == tag) {
-            if (outval)  *outval  = dyn[i].d_un.d_val;
-            if (outaddr) *outaddr = dyn[i].d_un.d_ptr;
-            return NGS_OK;
-        }
-    }
-
-    return NGS_NOT_FOUND;
-}
-
-ngstatus_t elf_match(void *base, size_t size) {
+static ngstatus_t elf_match(const void *base, size_t size) {
     if (!base || !size)            return NGS_INVALID_PARAMETER;
     if (size < sizeof(Elf64_Ehdr)) return NGS_CORRUPT;
 
-    auto ehdr = (Elf64_Ehdr *)base;
-    if (ehdr->e_ident[EI_MAG0] != ELFMAG0 ||
-        ehdr->e_ident[EI_MAG1] != ELFMAG1 ||
-        ehdr->e_ident[EI_MAG2] != ELFMAG2 ||
-        ehdr->e_ident[EI_MAG3] != ELFMAG3) {
-        return NGS_EXEC_NOT_MATCHING;
-    }
+    const Elf64_Ehdr *ehdr = base;
+    if (memcmp(ehdr->e_ident, ELFMAG, SELFMAG)) return NGS_EXEC_NOT_MATCHING;
 
     return NGS_OK;
 }
 
+const Elf64_Phdr *elf_find_phdr(const Elf64_Ehdr *ehdr, Elf64_Word type) {
+    auto phdrs = (const Elf64_Phdr *)((const uint8_t *)ehdr + ehdr->e_phoff);
+
+    for (size_t i = 0; i < ehdr->e_phnum; i++) {
+        if (phdrs[i].p_type == type) return &phdrs[i];
+    }
+
+    return nullptr;
+}
+
+static uint64_t elf_segment_start(const Elf64_Phdr *phdr) {
+    return phdr->p_vaddr & ~(PAGE_SIZE_4K - 1);
+}
+
+static uint64_t elf_segment_end(const Elf64_Phdr *phdr) {
+    return align_up(phdr->p_vaddr + phdr->p_memsz, PAGE_SIZE_4K);
+}
+
 static ngstatus_t elf_validate_segments(const uint8_t *file, size_t size,
                                         const Elf64_Ehdr *ehdr) {
-    auto phdrs = (const Elf64_Phdr *)(file + ehdr->e_phoff);
-    auto first = true;
+    auto     phdrs    = (const Elf64_Phdr *)(file + ehdr->e_phoff);
+    auto     first    = true;
     uint64_t prev_end = 0;
 
     for (size_t i = 0; i < ehdr->e_phnum; i++) {
@@ -96,33 +83,26 @@ static ngstatus_t elf_validate_segments(const uint8_t *file, size_t size,
             return NGS_EXEC_INVALID_FMT;
         }
 
-        auto start = phdr->p_vaddr & ~(PAGE_SIZE_4K - 1);
-        auto end   = align_up(phdr->p_vaddr + phdr->p_memsz, PAGE_SIZE_4K);
-
         // Segments are sorted by p_vaddr. Two segments sharing a page couldn't
         // each get their own permissions.
-        if (!first && start < prev_end) return NGS_EXEC_UNSUPPORTED_FMT;
+        if (!first && elf_segment_start(phdr) < prev_end) {
+            return NGS_EXEC_UNSUPPORTED_FMT;
+        }
 
         first    = false;
-        prev_end = end;
+        prev_end = elf_segment_end(phdr);
     }
 
     return NGS_OK;
 }
 
-ngstatus_t elf_validate(void *base, size_t size) {
-    if (!base || !size)            return NGS_INVALID_PARAMETER;
-    if (size < sizeof(Elf64_Ehdr)) return NGS_CORRUPT;
+ngstatus_t elf_validate(const void *base, size_t size) {
+    auto status = elf_match(base, size);
+    if (status != NGS_OK) return status;
 
-    auto ehdr = (Elf64_Ehdr *)base;
-    if (ehdr->e_ident[EI_MAG0] != ELFMAG0 ||
-        ehdr->e_ident[EI_MAG1] != ELFMAG1 ||
-        ehdr->e_ident[EI_MAG2] != ELFMAG2 ||
-        ehdr->e_ident[EI_MAG3] != ELFMAG3) {
-        return NGS_EXEC_NOT_MATCHING;
-    }
+    const Elf64_Ehdr *ehdr = base;
+    if (ehdr->e_ident[EI_CLASS] != ELFCLASS64) return NGS_EXEC_UNSUPPORTED_FMT;
 
-    if (ehdr->e_ident[EI_CLASS] != ELFCLASS64)  return NGS_EXEC_UNSUPPORTED_FMT;
     // Every modern ISA (RV64, amd64, armv8/v9) is little-endian.
     if (ehdr->e_ident[EI_DATA] != ELFDATA2LSB) return NGS_EXEC_UNSUPPORTED_FMT;
 
@@ -130,8 +110,8 @@ ngstatus_t elf_validate(void *base, size_t size) {
 
     if (ehdr->e_type == ET_NONE) return NGS_EXEC_INVALID_FMT;
 
-    // Newgoat doesn't need to support relocatable objects,
-    // and won't need to support relocatable objects.
+    // Newgoat doesn't need to support relocatable objects, and won't need to
+    // support relocatable objects.
     if (ehdr->e_type == ET_REL) return NGS_EXEC_UNSUPPORTED_FMT;
 
     if (ehdr->e_phnum && ehdr->e_phentsize != sizeof(Elf64_Phdr)) {
@@ -141,77 +121,78 @@ ngstatus_t elf_validate(void *base, size_t size) {
     auto phdrs_size = (uint64_t)ehdr->e_phnum * sizeof(Elf64_Phdr);
     if (!elf_in_bounds(ehdr->e_phoff, phdrs_size, size)) return NGS_CORRUPT;
 
-    auto status = elf_validate_segments(base, size, ehdr);
+    status = elf_validate_segments(base, size, ehdr);
     if (status != NGS_OK) return status;
 
-    if (ehdr->e_type == ET_DYN &&
-            elf_lookup_first_phdr(base, ehdr, PT_DYNAMIC, nullptr) != NGS_OK) {
+    if (ehdr->e_type == ET_DYN && !elf_find_phdr(ehdr, PT_DYNAMIC)) {
         return NGS_EXEC_INVALID_FMT;
     }
 
     return NGS_OK;
 }
 
-ngstatus_t elf_gettype(void *base, size_t size, exec_ftype *out) {
-    if (!base || !size || !out)    return NGS_INVALID_PARAMETER;
+// Best effort, may not be accurate: files without DT_FLAGS_1 don't tell whether
+// they're also a library.
+static ngstatus_t elf_gettype_dyn(const uint8_t *file, size_t size,
+                                  exec_ftype *out) {
+    auto ehdr = (const Elf64_Ehdr *)file;
 
-    *out = EXEC_UNKNOWN;
+    auto phdr = elf_find_phdr(ehdr, PT_DYNAMIC);
+    if (!phdr) return NGS_EXEC_INVALID_FMT;
+    if (!elf_in_bounds(phdr->p_offset, phdr->p_filesz, size)) {
+        return NGS_CORRUPT;
+    }
+
+    if (!ehdr->e_entry) {
+        *out = EXEC_DYNAMIC_LIB;
+        return NGS_OK;
+    }
+
+    auto dyn   = (const Elf64_Dyn *)(file + phdr->p_offset);
+    auto count = phdr->p_filesz / sizeof(Elf64_Dyn);
+
+    exec_ftype type = EXEC_EXECUTABLE;
+    for (size_t i = 0; i < count && dyn[i].d_tag != DT_NULL; i++) {
+        if (dyn[i].d_tag != DT_FLAGS_1) continue;
+
+        if (!(dyn[i].d_un.d_val & DF_1_PIE)) type = EXEC_EXECUTABLE_DYNAMIC_LIB;
+        break;
+    }
+
+    *out = type;
+    return NGS_OK;
+}
+
+ngstatus_t elf_gettype(const void *base, size_t size, exec_ftype *out) {
+    if (!out) return NGS_INVALID_PARAMETER;
+
     auto status = elf_validate(base, size);
     if (status != NGS_OK) return status;
 
-    auto ehdr = (Elf64_Ehdr *)base;
+    const Elf64_Ehdr *ehdr  = base;
+    auto              osabi = ehdr->e_ident[EI_OSABI];
 
-    // Static executables are a pain in the ass, they can't be
-    // relocated, they want to be placed at a specific address,
-    // they say "fuck you" to shared libs & ASLR.
+    // Static executables are a pain in the ass, they can't be relocated, they
+    // want to be placed at a specific address, they say "fuck you" to shared
+    // libs & ASLR.
     //
-    // The only real use case for them is for containing the kernel
-    // itself, hence this check.
+    // The only real use case for them is for containing the kernel itself,
+    // hence this check.
     //
-    // So we won't bother supporting these executable crap for userland
-    // stuff.
-    if (ehdr->e_type == ET_EXEC &&
-        ehdr->e_ident[EI_OSABI] == ELFOSABI_NEWGOATK) {
-
+    // So we won't bother supporting these executable crap for userland stuff.
+    if (ehdr->e_type == ET_EXEC && osabi == ELFOSABI_NEWGOATK) {
         *out = EXEC_KERNEL;
         return NGS_OK;
     }
 
-    if (ehdr->e_type == ET_DYN &&
-        ehdr->e_ident[EI_OSABI] == ELFOSABI_NEWGOATKM) {
-
+    if (ehdr->e_type == ET_DYN && osabi == ELFOSABI_NEWGOATKM) {
         *out = EXEC_KERNEL_MODULE;
         return NGS_OK;
     }
 
-    if (ehdr->e_type == ET_DYN) {
-        Elf64_Phdr *phdr;
-        if (elf_lookup_first_phdr(base, ehdr, PT_DYNAMIC, &phdr) != NGS_OK) {
-            return NGS_EXEC_INVALID_FMT;
-        }
-        if (!elf_in_bounds(phdr->p_offset, phdr->p_filesz, size)) {
-            return NGS_CORRUPT;
-        }
+    if (ehdr->e_type == ET_DYN) return elf_gettype_dyn(base, size, out);
 
-        auto dyn   = (Elf64_Dyn *)(base + phdr->p_offset);
-        auto count = phdr->p_filesz / sizeof(Elf64_Dyn);
-
-        auto dtflags_1 = (Elf64_Xword)0;
-        if (elf_dyntab_lookup(dyn, count, DT_FLAGS_1, &dtflags_1, nullptr) !=
-            NGS_OK) {
-            // Best effort, may not be accurate.
-            if (ehdr->e_entry == 0) *out = EXEC_DYNAMIC_LIB;
-            else                    *out = EXEC_EXECUTABLE;
-            return NGS_OK;
-        }
-
-        if (ehdr->e_entry && dtflags_1 & DF_1_PIE) *out = EXEC_EXECUTABLE;
-        else if (ehdr->e_entry) *out = EXEC_EXECUTABLE_DYNAMIC_LIB;
-        else *out = EXEC_DYNAMIC_LIB;
-
-        return NGS_OK;
-    }
-
+    *out = EXEC_UNKNOWN;
     return NGS_OK;
 }
 
@@ -227,8 +208,8 @@ static ngstatus_t elf_image_compute_span(elf_image_t *img) {
         // honored.
         if (phdr->p_align > PAGE_SIZE_4K) return NGS_EXEC_UNSUPPORTED_FMT;
 
-        auto start = phdr->p_vaddr & ~(PAGE_SIZE_4K - 1);
-        auto end   = align_up(phdr->p_vaddr + phdr->p_memsz, PAGE_SIZE_4K);
+        auto start = elf_segment_start(phdr);
+        auto end   = elf_segment_end(phdr);
 
         if (start < vmin) vmin = start;
         if (end > vmax)   vmax = end;
@@ -243,16 +224,15 @@ static ngstatus_t elf_image_compute_span(elf_image_t *img) {
 
 ngstatus_t elf_image_open(const void *file, size_t size, elf_image_t *out) {
     if (!file || !out) return NGS_INVALID_PARAMETER;
-    if (size < sizeof(Elf64_Ehdr)) return NGS_CORRUPT;
+
+    auto status = elf_validate(file, size);
+    if (status != NGS_OK) return status;
 
     elf_image_t img = {
         .file      = file,
         .file_size = size,
         .ehdr      = file,
     };
-
-    auto status = elf_validate((void *)file, size);
-    if (status != NGS_OK) return status;
 
     img.phdrs = (const Elf64_Phdr *)(img.file + img.ehdr->e_phoff);
 
@@ -285,29 +265,23 @@ static ngstatus_t elf_section_headers(const elf_image_t *img,
                                       const Elf64_Shdr **out) {
     auto ehdr = img->ehdr;
 
-    if (!ehdr->e_shoff
-     || ehdr->e_shentsize != sizeof(Elf64_Shdr)) {
+    if (!ehdr->e_shoff || ehdr->e_shentsize != sizeof(Elf64_Shdr)) {
         return NGS_EXEC_INVALID_FMT;
     }
 
     // Extended section numbering isn't supported.
-    if (!ehdr->e_shnum
-     || ehdr->e_shstrndx >= ehdr->e_shnum) {
+    if (!ehdr->e_shnum || ehdr->e_shstrndx >= ehdr->e_shnum) {
         return NGS_EXEC_UNSUPPORTED_FMT;
     }
 
     auto table_size = (uint64_t)ehdr->e_shnum * sizeof(Elf64_Shdr);
-    if (!elf_in_bounds(ehdr->e_shoff,
-        table_size,
-        img->file_size)) {
+    if (!elf_in_bounds(ehdr->e_shoff, table_size, img->file_size)) {
         return NGS_CORRUPT;
     }
 
     auto shdrs  = (const Elf64_Shdr *)(img->file + ehdr->e_shoff);
     auto strtab = &shdrs[ehdr->e_shstrndx];
-    if (!elf_in_bounds(strtab->sh_offset,
-        strtab->sh_size,
-        img->file_size)) {
+    if (!elf_in_bounds(strtab->sh_offset, strtab->sh_size, img->file_size)) {
         return NGS_CORRUPT;
     }
 
@@ -316,9 +290,8 @@ static ngstatus_t elf_section_headers(const elf_image_t *img,
 }
 
 static const char *elf_section_name(const elf_image_t *img,
-    const Elf64_Shdr *shdrs,
-    const Elf64_Shdr *shdr) {
-
+                                    const Elf64_Shdr *shdrs,
+                                    const Elf64_Shdr *shdr) {
     auto strtab = &shdrs[img->ehdr->e_shstrndx];
     if (shdr->sh_name >= strtab->sh_size) return nullptr;
 
@@ -335,15 +308,12 @@ ngstatus_t elf_image_find_section(const elf_image_t *img, const char *name,
     if (status != NGS_OK) return status;
 
     for (size_t i = 0; i < img->ehdr->e_shnum; i++) {
-        auto shdr = &shdrs[i];
+        auto shdr      = &shdrs[i];
         auto shdr_name = elf_section_name(img, shdrs, shdr);
-
-        if (!shdr_name || strcmp(shdr_name, name) != 0) continue;
+        if (!shdr_name || strcmp(shdr_name, name)) continue;
 
         if (!(shdr->sh_flags & SHF_ALLOC)) return NGS_EXEC_INVALID_FMT;
-        if (!elf_image_ptr(img, (void *)img->file,
-            shdr->sh_addr,
-            shdr->sh_size)) {
+        if (!elf_image_contains(img, shdr->sh_addr, shdr->sh_size)) {
             return NGS_EXEC_INVALID_FMT;
         }
 
@@ -355,10 +325,7 @@ ngstatus_t elf_image_find_section(const elf_image_t *img, const char *name,
     return NGS_NOT_FOUND;
 }
 
-ngstatus_t elf_image_find_symbol(const elf_image_t *img, uintptr_t addr,
-                                 const char **out_name, uintptr_t *out_offset) {
-    if (!img || !out_name || !out_offset) return NGS_INVALID_PARAMETER;
-
+static ngstatus_t elf_find_symtab(const elf_image_t *img, elf_symtab_t *out) {
     const Elf64_Shdr *shdrs;
     auto status = elf_section_headers(img, &shdrs);
     if (status != NGS_OK) return status;
@@ -376,46 +343,62 @@ ngstatus_t elf_image_find_symbol(const elf_image_t *img, uintptr_t addr,
 
     auto strtab = &shdrs[symtab->sh_link];
     if (strtab->sh_type != SHT_STRTAB) return NGS_EXEC_INVALID_FMT;
+
     if (!elf_in_bounds(symtab->sh_offset, symtab->sh_size, img->file_size) ||
         !elf_in_bounds(strtab->sh_offset, strtab->sh_size, img->file_size)) {
         return NGS_CORRUPT;
     }
 
-    auto syms    = (const Elf64_Sym *)(img->file + symtab->sh_offset);
-    auto count   = symtab->sh_size / sizeof(Elf64_Sym);
-    auto strings = (const char *)(img->file + strtab->sh_offset);
+    *out = (elf_symtab_t){
+        .syms         = (const Elf64_Sym *)(img->file + symtab->sh_offset),
+        .count        = symtab->sh_size / sizeof(Elf64_Sym),
+        .strings      = (const char *)(img->file + strtab->sh_offset),
+        .strings_size = strtab->sh_size,
+    };
+    return NGS_OK;
+}
+
+static bool elf_symbol_covers(const elf_symtab_t *symtab, const Elf64_Sym *sym,
+                              uintptr_t addr) {
+    auto type = ELF64_ST_TYPE(sym->st_info);
+    if (type != STT_FUNC && type != STT_NOTYPE) return false;
+
+    if (sym->st_shndx == SHN_UNDEF || !sym->st_value) return false;
+    if (addr < sym->st_value) return false;
+
+    // A sized symbol only covers its own bytes. An unsized one reaches up to
+    // the next symbol.
+    if (sym->st_size && addr - sym->st_value >= sym->st_size) return false;
+
+    return sym->st_name < symtab->strings_size && symtab->strings[sym->st_name];
+}
+
+// Among symbols at the same address, the smallest one is the most precise.
+static bool elf_symbol_is_closer(const Elf64_Sym *sym, const Elf64_Sym *best) {
+    if (sym->st_value != best->st_value) return sym->st_value > best->st_value;
+
+    return sym->st_size < best->st_size;
+}
+
+ngstatus_t elf_image_find_symbol(const elf_image_t *img, uintptr_t addr,
+                                 const char **out_name, uintptr_t *out_offset) {
+    if (!img || !out_name || !out_offset) return NGS_INVALID_PARAMETER;
+
+    elf_symtab_t symtab;
+    auto status = elf_find_symtab(img, &symtab);
+    if (status != NGS_OK) return status;
 
     const Elf64_Sym *best = nullptr;
-    for (size_t i = 0; i < count; i++) {
-        auto sym  = &syms[i];
-        auto type = ELF64_ST_TYPE(sym->st_info);
+    for (size_t i = 0; i < symtab.count; i++) {
+        auto sym = &symtab.syms[i];
+        if (!elf_symbol_covers(&symtab, sym, addr)) continue;
 
-        if (type != STT_FUNC && type != STT_NOTYPE) continue;
-        if (sym->st_shndx == SHN_UNDEF || !sym->st_value ||
-            addr < sym->st_value) {
-            continue;
-        }
-
-        // A sized symbol only covers its own bytes. An unsized one reaches up
-        // to the next symbol.
-        if (sym->st_size && addr - sym->st_value >= sym->st_size) continue;
-        if (sym->st_name >= strtab->sh_size || !strings[sym->st_name]) continue;
-
-        // Among symbols at the same address, the smallest one is the most
-        // precise.
-        if (best && (sym->st_value < best->st_value ||
-                     (sym->st_value == best->st_value &&
-                      sym->st_size >= best->st_size))) {
-            continue;
-        }
-
-        best = sym;
+        if (!best || elf_symbol_is_closer(sym, best)) best = sym;
     }
-
     if (!best) return NGS_NOT_FOUND;
 
-    auto name = strings + best->st_name;
-    if (!strisvalid(name, strtab->sh_size - best->st_name)) {
+    auto name = symtab.strings + best->st_name;
+    if (!strisvalid(name, symtab.strings_size - best->st_name)) {
         return NGS_EXEC_INVALID_FMT;
     }
 
@@ -432,8 +415,8 @@ ngstatus_t elf_image_foreach_segment(const elf_image_t *img,
         auto phdr = &img->phdrs[i];
         if (phdr->p_type != PT_LOAD) continue;
 
-        uint64_t start = phdr->p_vaddr & ~(PAGE_SIZE_4K - 1);
-        uint64_t end   = align_up(phdr->p_vaddr + phdr->p_memsz, PAGE_SIZE_4K);
+        auto start = elf_segment_start(phdr);
+        auto end   = elf_segment_end(phdr);
 
         mmap_prot_t prot = prot_read;
         if (phdr->p_flags & PF_W) prot |= prot_write;

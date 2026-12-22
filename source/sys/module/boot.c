@@ -70,7 +70,7 @@ static bool module_boot_is_module(size_t index) {
     auto status = limine_boot_file(index - builtin_count, &file);
     if (status != NGS_OK) return false;
 
-    status = elf_validate((void *)file.address, file.size);
+    status = elf_validate(file.address, file.size);
     return status != NGS_EXEC_NOT_MATCHING;
 }
 

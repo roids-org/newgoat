@@ -24,8 +24,8 @@ typedef ngstatus_t (*elf_resolver_t)(const char *name, void *ctx,
 typedef ngstatus_t (*elf_segment_cb_t)(size_t offset, size_t size,
                                        mmap_prot_t prot, void *ctx);
 
-ngstatus_t elf_validate(void *base, size_t size);
-ngstatus_t elf_gettype(void *base, size_t size, exec_ftype *out);
+ngstatus_t elf_validate(const void *base, size_t size);
+ngstatus_t elf_gettype(const void *base, size_t size, exec_ftype *out);
 
 ngstatus_t elf_image_open(const void *file, size_t size, elf_image_t *out);
 ngstatus_t elf_image_load(const elf_image_t *img, void *dest);

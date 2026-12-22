@@ -150,7 +150,7 @@ static ngstatus_t module_find_table(const elf_image_t *img, const char *section,
 static ngstatus_t module_inspect(const uint8_t *base, size_t size,
                                  module_file_t *out_file) {
     exec_ftype type;
-    auto status = elf_gettype((void *)base, size, &type);
+    auto status = elf_gettype(base, size, &type);
     if (status != NGS_OK) return status;
     if (type != EXEC_KERNEL_MODULE) return NGS_EXEC_UNSUPPORTED_FMT;
 
