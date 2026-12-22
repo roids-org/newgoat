@@ -12,7 +12,6 @@ typedef enum {
     LL_MAX
 } loglevel_t;
 
-extern const char *loglevel_str[LL_MAX];
 extern bool klog_newline;
 
 void vklog(loglevel_t level, const char *component, const char *msg, va_list v);

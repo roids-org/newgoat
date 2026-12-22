@@ -6,58 +6,50 @@
 static uint64_t bitmap_word_mask(uint64_t bit, uint64_t count) {
     if (!count || bit >= BITMAP_WORD_BITS) return 0;
     if (count >= BITMAP_WORD_BITS - bit) return UINT64_MAX << bit;
+
     return ((1ull << count) - 1) << bit;
 }
 
+// Saturates to UINT64_MAX, which is past the end of any bitmap.
 static uint64_t bitmap_align_up(uint64_t value, uint64_t alignment) {
-    if (!alignment || alignment <= 1) return value;
-
-    uint64_t remainder = value % alignment;
+    auto remainder = value % alignment;
     if (!remainder) return value;
     if (value > UINT64_MAX - (alignment - remainder)) return UINT64_MAX;
+
     return value + alignment - remainder;
 }
 
-static uint64_t bitmap_find_run_in_range(
-    const bitmap_t *bitmap,
-    uint64_t start,
-    uint64_t end,
-    uint64_t count,
-    uint64_t alignment,
-    bool value
-) {
-    uint64_t unit = bitmap_align_up(start, alignment);
-    if (unit == UINT64_MAX) return BITMAP_NO_BIT;
+// Gives the first matching bit of start's word, or the start of the next word.
+static uint64_t bitmap_skip(const bitmap_t *bitmap, uint64_t start,
+                            bool value) {
+    auto word       = start / BITMAP_WORD_BITS;
+    auto bits       = value ? bitmap->words[word] : ~bitmap->words[word];
+    auto candidates = bits & (UINT64_MAX << (start % BITMAP_WORD_BITS));
+
+    if (!candidates) return (word + 1) * BITMAP_WORD_BITS;
+
+    return word * BITMAP_WORD_BITS + (uint64_t)__builtin_ctzll(candidates);
+}
+
+static uint64_t bitmap_find_run_in_range(const bitmap_t *bitmap, uint64_t start,
+                                         uint64_t end, uint64_t count,
+                                         uint64_t alignment, bool value) {
+    auto unit = bitmap_align_up(start, alignment);
 
     while (unit < end) {
         if (bitmap_get(bitmap, unit) != value) {
-            uint64_t word = unit / BITMAP_WORD_BITS;
-            uint64_t bit = unit % BITMAP_WORD_BITS;
-            uint64_t raw = bitmap->words[word];
-            uint64_t candidates = (value ? raw : ~raw) & (UINT64_MAX << bit);
-
-            if (candidates) {
-                unit = word * BITMAP_WORD_BITS +
-                    (uint64_t)__builtin_ctzll(candidates);
-            } else unit = (word + 1) * BITMAP_WORD_BITS;
-
-            unit = bitmap_align_up(unit, alignment);
-            if (unit == UINT64_MAX) return BITMAP_NO_BIT;
+            unit = bitmap_align_up(bitmap_skip(bitmap, unit, value), alignment);
             continue;
         }
 
-        uint64_t run_start = unit;
-        uint64_t probe = unit;
-
-        while (probe < end && probe - run_start < count &&
+        auto probe = unit;
+        while (probe < end && probe - unit < count &&
                bitmap_get(bitmap, probe) == value) {
             probe++;
         }
-
-        if (probe - run_start == count) return run_start;
+        if (probe - unit == count) return unit;
 
         unit = bitmap_align_up(probe, alignment);
-        if (unit == UINT64_MAX) return BITMAP_NO_BIT;
     }
 
     return BITMAP_NO_BIT;
@@ -69,6 +61,7 @@ uint64_t bitmap_size(uint64_t bit_count) {
 
 bool bitmap_get(const bitmap_t *bitmap, uint64_t index) {
     if (!bitmap || !bitmap->words || index >= bitmap->bit_count) return false;
+
     return (bitmap->words[index / BITMAP_WORD_BITS] >>
             (index % BITMAP_WORD_BITS)) & 1;
 }
@@ -76,71 +69,58 @@ bool bitmap_get(const bitmap_t *bitmap, uint64_t index) {
 void bitmap_set(bitmap_t *bitmap, uint64_t index, bool value) {
     if (!bitmap || !bitmap->words || index >= bitmap->bit_count) return;
 
-    uint64_t word = index / BITMAP_WORD_BITS;
-    uint64_t bit = index % BITMAP_WORD_BITS;
-    uint64_t mask = 1ull << bit;
+    auto word = &bitmap->words[index / BITMAP_WORD_BITS];
+    auto mask = 1ull << (index % BITMAP_WORD_BITS);
 
-    if (value) bitmap->words[word] |= mask;
-    else bitmap->words[word] &= ~mask;
+    if (value) *word |= mask;
+    else       *word &= ~mask;
 }
 
 void bitmap_set_all(bitmap_t *bitmap, bool value) {
     if (!bitmap || !bitmap->words) return;
 
-    uint64_t full_words = bitmap->bit_count / BITMAP_WORD_BITS;
-    uint64_t tail = bitmap->bit_count % BITMAP_WORD_BITS;
-    uint64_t fill = value ? UINT64_MAX : 0;
+    auto     full_words = bitmap->bit_count / BITMAP_WORD_BITS;
+    auto     tail       = bitmap->bit_count % BITMAP_WORD_BITS;
+    uint64_t fill       = value ? UINT64_MAX : 0;
 
     for (uint64_t i = 0; i < full_words; i++) bitmap->words[i] = fill;
 
-    if (tail) bitmap->words[full_words] = value ? ((1ull << tail) - 1) : 0;
+    if (tail) bitmap->words[full_words] = value ? (1ull << tail) - 1 : 0;
 }
 
-void bitmap_set_range(
-    bitmap_t *bitmap,
-    uint64_t start,
-    uint64_t end,
-    bool value
-) {
+void bitmap_set_range(bitmap_t *bitmap, uint64_t start, uint64_t end,
+                      bool value) {
     if (!bitmap || !bitmap->words || start >= end) return;
     if (start >= bitmap->bit_count) return;
     if (end > bitmap->bit_count) end = bitmap->bit_count;
 
     while (start < end) {
-        uint64_t word = start / BITMAP_WORD_BITS;
-        uint64_t bit = start % BITMAP_WORD_BITS;
-        uint64_t count = end - start;
-
+        auto word  = &bitmap->words[start / BITMAP_WORD_BITS];
+        auto bit   = start % BITMAP_WORD_BITS;
+        auto count = end - start;
         if (count > BITMAP_WORD_BITS - bit) count = BITMAP_WORD_BITS - bit;
 
-        uint64_t mask = bitmap_word_mask(bit, count);
-        if (value) bitmap->words[word] |= mask;
-        else bitmap->words[word] &= ~mask;
+        auto mask = bitmap_word_mask(bit, count);
+        if (value) *word |= mask;
+        else       *word &= ~mask;
 
         start += count;
     }
 }
 
-bool bitmap_range_is(
-    const bitmap_t *bitmap,
-    uint64_t start,
-    uint64_t end,
-    bool value
-) {
+bool bitmap_range_is(const bitmap_t *bitmap, uint64_t start, uint64_t end,
+                     bool value) {
     if (!bitmap || !bitmap->words || start >= end) return false;
     if (start >= bitmap->bit_count || end > bitmap->bit_count) return false;
 
     while (start < end) {
-        uint64_t word = start / BITMAP_WORD_BITS;
-        uint64_t bit = start % BITMAP_WORD_BITS;
-        uint64_t count = end - start;
-
+        auto word  = &bitmap->words[start / BITMAP_WORD_BITS];
+        auto bit   = start % BITMAP_WORD_BITS;
+        auto count = end - start;
         if (count > BITMAP_WORD_BITS - bit) count = BITMAP_WORD_BITS - bit;
 
-        uint64_t mask = bitmap_word_mask(bit, count);
-        uint64_t bits = bitmap->words[word] & mask;
-
-        if (value ? bits != mask : bits) return false;
+        auto mask = bitmap_word_mask(bit, count);
+        if ((*word & mask) != (value ? mask : 0)) return false;
 
         start += count;
     }
@@ -148,39 +128,23 @@ bool bitmap_range_is(
     return true;
 }
 
-uint64_t bitmap_find_run(
-    const bitmap_t *bitmap,
-    uint64_t start,
-    uint64_t count,
-    uint64_t alignment,
-    bool value
-) {
+uint64_t bitmap_find_run(const bitmap_t *bitmap, uint64_t start, uint64_t count,
+                         uint64_t alignment, bool value) {
     if (!bitmap || !bitmap->words || !alignment) return BITMAP_NO_BIT;
     if (!count || count > bitmap->bit_count) return BITMAP_NO_BIT;
 
-    uint64_t length = bitmap->bit_count;
-    if (start >= length) start = 0;
+    auto length = bitmap->bit_count;
+    auto first  = bitmap_align_up(start, alignment);
+    if (first >= length) first = 0;
 
-    uint64_t first = bitmap_align_up(start, alignment);
-    if (first == UINT64_MAX || first >= length) {
-        first = bitmap_align_up(0, alignment);
-    }
-
-    if (first == UINT64_MAX || first >= length) return BITMAP_NO_BIT;
-
-    uint64_t found = bitmap_find_run_in_range(
-        bitmap, first, length, count, alignment, value
-    );
-    if (found != BITMAP_NO_BIT) return found;
-
-    uint64_t wrap_start = bitmap_align_up(0, alignment);
-    if (wrap_start == UINT64_MAX || wrap_start >= first) return BITMAP_NO_BIT;
+    auto found = bitmap_find_run_in_range(bitmap, first, length, count,
+                                          alignment, value);
+    if (found != BITMAP_NO_BIT || !first) return found;
 
     // Runs starting before first may extend past it.
-    uint64_t wrap_end = first + count - 1;
+    auto wrap_end = first + count - 1;
     if (wrap_end > length) wrap_end = length;
 
-    return bitmap_find_run_in_range(
-        bitmap, wrap_start, wrap_end, count, alignment, value
-    );
+    return bitmap_find_run_in_range(bitmap, 0, wrap_end, count, alignment,
+                                    value);
 }

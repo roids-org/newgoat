@@ -5,9 +5,10 @@
 #include <stddef.h>
 
 size_t strlen(const char *s) {
-    size_t ret = 0;
-    while (*s) { ret++; s++; }
-    return ret;
+    size_t length = 0;
+    while (s[length]) length++;
+
+    return length;
 }
 
 int strcmp(const char *s1, const char *s2) {
@@ -20,12 +21,18 @@ int strcmp(const char *s1, const char *s2) {
 }
 
 bool strisvalid(const char *s, size_t max) {
-    for (size_t i = 0; i < max; i++) if (s[i] == '\0') return true;
+    for (size_t i = 0; i < max; i++) {
+        if (!s[i]) return true;
+    }
+
     return false;
 }
 
 static bool strtok_isdelim(char c, const char *delim) {
-    for (; *delim; delim++) if (c == *delim) return true;
+    for (; *delim; delim++) {
+        if (c == *delim) return true;
+    }
+
     return false;
 }
 
@@ -42,6 +49,7 @@ char *strtok_r(char *s, const char *delim, char **save) {
     while (*s && !strtok_isdelim(*s, delim)) s++;
 
     if (*s) *s++ = '\0';
+
     *save = s;
     return token;
 }
@@ -49,7 +57,7 @@ char *strtok_r(char *s, const char *delim, char **save) {
 char *strdup(const char *s) {
     if (!s) return nullptr;
 
-    auto size = strlen(s) + 1;
+    auto  size = strlen(s) + 1;
     void *phys;
     if (pmm_alloc_bytes(size, &phys) != NGS_OK) return nullptr;
 

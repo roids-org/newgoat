@@ -6,25 +6,22 @@
 #include <stdarg.h>
 #include <stdbool.h>
 
-const char *loglevel_str[LL_MAX] = {
+static const char *const loglevel_str[LL_MAX] = {
     "\x1b[31mC\x1b[39m",
     "\x1b[31mE\x1b[39m",
     "\x1b[33mW\x1b[39m",
     "\x1b[34mI\x1b[39m",
-    "\x1b[35mV\x1b[39m"
+    "\x1b[35mV\x1b[39m",
 };
 
 bool klog_newline = true;
+
 static spinlock_t klog_spinlock = SPINLOCK_INIT;
 
 static void klog_print(loglevel_t level, const char *component, const char *msg,
                        va_list v) {
-    printf("\x1b[1m%s: [%s] ",
-        component,
-        loglevel_str[level]);
-
+    printf("\x1b[1m%s: [%s] ", component, loglevel_str[level]);
     vprintf(msg, v);
-
     printf("\x1b[0m");
 
     if (klog_newline) printf("\n");

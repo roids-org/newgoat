@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 typedef struct iovec {
-    void *base;
+    void  *base;
     size_t length;
 } iovec_t;
 
