@@ -59,6 +59,7 @@ A collection of specs. Mainly used for AI agents, but you can use it to have res
 ## File Systems
 
 - Vnodes: An Architecture for Multiple File System Types in Sun UNIX (S. R. Kleiman): [https://www.cs.fsu.edu/~awang/courses/cop5611_s2022/vnode.pdf](https://www.cs.fsu.edu/~awang/courses/cop5611_s2022/vnode.pdf)
+- cpio(5), the cpio archive formats (FreeBSD File Formats Manual): [https://man.freebsd.org/cgi/man.cgi?query=cpio&sektion=5](https://man.freebsd.org/cgi/man.cgi?query=cpio&sektion=5)
 
 ## Fonts & Terminal
 
