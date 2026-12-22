@@ -12,6 +12,8 @@
 #define VFS_PATH_SEPARATOR     '/'
 #define VFS_PATH_SEPARATOR_STR "/"
 
+#define VFS_FSTYPE_NAME_SIZE 16
+
 // POSIX mode flags
 #define S_ISUID 0o4000
 #define S_ISGID 0o2000
@@ -99,26 +101,13 @@ typedef struct vfs_source {
 } vfs_source_t;
 
 typedef struct vfsops {
-    ngstatus_t (*vfs_mount)(vfs_t *v,
-        const vfs_source_t *source);
-
+    ngstatus_t (*vfs_mount)(vfs_t *vfs, const vfs_source_t *source);
     ngstatus_t (*vfs_unmount)(vfs_t *vfs);
-
-    ngstatus_t (*vfs_root)(vfs_t *vfs,
-        struct vnode **out);
-
-    ngstatus_t (*vfs_statfs)(vfs_t *vfs,
-        statfs_t *out);
-
+    ngstatus_t (*vfs_root)(vfs_t *vfs, struct vnode **out);
+    ngstatus_t (*vfs_statfs)(vfs_t *vfs, statfs_t *out);
     ngstatus_t (*vfs_sync)(vfs_t *vfs);
-
-    ngstatus_t (*vfs_fid)(vfs_t *vfs,
-        struct vnode *v,
-        vfs_fileid_t *out);
-
-    ngstatus_t (*vfs_vget)(vfs_t *vfs,
-        vfs_fileid_t *fid,
-        struct vnode **out);
+    ngstatus_t (*vfs_fid)(vfs_t *vfs, struct vnode *v, vfs_fileid_t *out);
+    ngstatus_t (*vfs_vget)(vfs_t *vfs, vfs_fileid_t *fid, struct vnode **out);
 } vfsops_t;
 
 typedef enum vnode_type {
@@ -327,7 +316,7 @@ struct vnops {
 };
 
 typedef struct vfs_fstype {
-    char               name[16];
+    char               name[VFS_FSTYPE_NAME_SIZE];
     vfsops_t          *ops;
     struct vfs_fstype *prev;
     struct vfs_fstype *next;
@@ -335,12 +324,12 @@ typedef struct vfs_fstype {
 
 extern vnode_t *vn_root;
 
-ngstatus_t vfs_init();
+void vfs_init();
 
-void vfs_register_fs  (vfs_fstype_t *type);
+void vfs_register_fs(vfs_fstype_t *type);
 void vfs_unregister_fs(vfs_fstype_t *type);
 
-ngstatus_t vfs_mount(const char type[15], vnode_t *tgt,
+ngstatus_t vfs_mount(const char *type, vnode_t *tgt,
                      const vfs_source_t *source, const cred_t *cred);
 
 void vnode_get(vnode_t *v);
@@ -349,8 +338,5 @@ void vnode_put(vnode_t *v);
 ngstatus_t vfs_lookup(vnode_t *parent, const char *path, const cred_t *cred,
                       vnode_t **out);
 
-ngstatus_t vfs_open(vnode_t *parent,
-    const char   *path,
-    int           flags,
-    const cred_t *cred,
-    vnode_t     **out);
+ngstatus_t vfs_open(vnode_t *parent, const char *path, int flags,
+                    const cred_t *cred, vnode_t **out);

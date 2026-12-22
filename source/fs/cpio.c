@@ -1,10 +1,10 @@
-#include <ng/fs/cpio.h>
 #include <ng/mm/baseops.h>
 #include <ng/mm/pmm.h>
 #include <ng/module.h>
 #include <ng/util/string.h>
 #include <ng/vfs.h>
 #include <stdcountof.h>
+#include <stddefer.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -117,12 +117,14 @@ static ngstatus_t cpio_node_new(cpio_mount_t *mount, cpio_node_t *parent,
     return NGS_OK;
 }
 
-static void cpio_free_all(cpio_mount_t *mount) {
+static void cpio_mount_free(cpio_mount_t *mount) {
     for (auto node = mount->all; node;) {
         auto next = node->next;
         pmm_free_bytes(physptr(node), sizeof(cpio_node_t));
         node = next;
     }
+
+    pmm_free_bytes(physptr(mount), sizeof(cpio_mount_t));
 }
 
 static cpio_node_t *cpio_find_child(cpio_node_t *dir, const char *name,
@@ -228,67 +230,70 @@ static void cpio_share_hard_links(cpio_mount_t *mount) {
     }
 }
 
-static ngstatus_t cpio_insert(cpio_mount_t *mount, const cpio_entry_t *entry) {
-    vnode_type_t type;
-    switch (entry->mode & CPIO_TYPE_MASK) {
-        case CPIO_TYPE_REGULAR:   type = VNODE_REGULAR;   break;
-        case CPIO_TYPE_DIRECTORY: type = VNODE_DIRECTORY; break;
-        case CPIO_TYPE_SYMLINK:   type = VNODE_SYMLINK;   break;
-        default: return NGS_OK;
+static vnode_type_t cpio_vnode_type(uint32_t mode) {
+    switch (mode & CPIO_TYPE_MASK) {
+        case CPIO_TYPE_REGULAR:   return VNODE_REGULAR;
+        case CPIO_TYPE_DIRECTORY: return VNODE_DIRECTORY;
+        case CPIO_TYPE_SYMLINK:   return VNODE_SYMLINK;
+        default:                  return VNODE_NONE;
     }
+}
+
+static const char *cpio_skip_slashes(const char *path) {
+    while (*path == '/') path++;
+    return path;
+}
+
+static size_t cpio_component_length(const char *path) {
+    size_t length = 0;
+    while (path[length] && path[length] != '/') length++;
+    return length;
+}
+
+static ngstatus_t cpio_insert(cpio_mount_t *mount, const cpio_entry_t *entry) {
+    auto type = cpio_vnode_type(entry->mode);
+    if (type == VNODE_NONE) return NGS_OK;
 
     auto dir  = mount->root;
-    auto path = entry->path;
+    auto path = cpio_skip_slashes(entry->path);
 
     for (;;) {
-        while (*path == '/') path++;
-
-        auto end = path;
-        while (*end && *end != '/') end++;
-        size_t length = end - path;
-
-        auto last = true;
-        for (auto rest = end; *rest; rest++) {
-            if (*rest != '/') last = false;
-        }
+        auto length = cpio_component_length(path);
+        auto next   = cpio_skip_slashes(path + length);
+        auto last   = !*next;
 
         if (!length || (length == 1 && path[0] == '.')) {
-            if (last) {
-                if (type != VNODE_DIRECTORY) return NGS_CORRUPT;
-                cpio_set_attrs(dir, entry, type);
-                return NGS_OK;
+            if (!last) {
+                path = next;
+                continue;
             }
 
-            path = end;
-            continue;
+            if (type != VNODE_DIRECTORY) return NGS_CORRUPT;
+            cpio_set_attrs(dir, entry, type);
+            return NGS_OK;
         }
 
         if (length == 2 && path[0] == '.' && path[1] == '.') return NGS_CORRUPT;
 
+        // Only a directory can appear twice: as a parent, then as an entry.
         auto node = cpio_find_child(dir, path, length);
-        if (last) {
-            if (node && (node->attrs.va_type != VNODE_DIRECTORY ||
-                         type != VNODE_DIRECTORY)) {
-                return NGS_CORRUPT;
-            }
-            if (!node) {
-                auto status = cpio_node_new(mount, dir, path, length, &node);
-                if (status != NGS_OK) return status;
-            }
-
-            cpio_set_attrs(node, entry, type);
-            return NGS_OK;
+        if (node && (node->attrs.va_type != VNODE_DIRECTORY ||
+                     (last && type != VNODE_DIRECTORY))) {
+            return NGS_CORRUPT;
         }
 
         if (!node) {
             auto status = cpio_node_new(mount, dir, path, length, &node);
             if (status != NGS_OK) return status;
-        } else if (node->attrs.va_type != VNODE_DIRECTORY) {
-            return NGS_CORRUPT;
+        }
+
+        if (last) {
+            cpio_set_attrs(node, entry, type);
+            return NGS_OK;
         }
 
         dir  = node;
-        path = end;
+        path = next;
     }
 }
 
@@ -297,34 +302,35 @@ static ngstatus_t cpio_mount(vfs_t *vfs, const vfs_source_t *source) {
     if (source->type != VFS_SOURCE_MEMORY) return NGS_UNSUPPORTED;
     if (!source->memory.address) return NGS_INVALID_PARAMETER;
 
+    auto keep = false;
+
     cpio_mount_t *mount;
     auto status = cpio_alloc(sizeof(cpio_mount_t), (void **)&mount);
     if (status != NGS_OK) return status;
+    defer { if (!keep) cpio_mount_free(mount); }
+
     mount->vfs = vfs;
 
     status = cpio_node_new(mount, nullptr, "", 0, &mount->root);
-    if (status != NGS_OK) goto fail;
+    if (status != NGS_OK) return status;
 
     const uint8_t *archive = source->memory.address;
     for (size_t offset = 0;;) {
         cpio_entry_t entry;
         status = cpio_parse_entry(archive, source->memory.size, offset, &entry,
                                   &offset);
-        if (status != NGS_OK) goto fail;
+        if (status != NGS_OK) return status;
         if (!strcmp(entry.path, CPIO_TRAILER)) break;
 
         status = cpio_insert(mount, &entry);
-        if (status != NGS_OK) goto fail;
+        if (status != NGS_OK) return status;
     }
 
     cpio_share_hard_links(mount);
+
+    keep = true;
     vfs->vfs_pdata = mount;
     return NGS_OK;
-
-fail:
-    cpio_free_all(mount);
-    pmm_free_bytes(physptr(mount), sizeof(cpio_mount_t));
-    return status;
 }
 
 static ngstatus_t cpio_root(vfs_t *vfs, vnode_t **out) {
@@ -401,12 +407,25 @@ static ngstatus_t cpio_rdwr(vnode_t *v, iop_t *iop, uint64_t, const cred_t *) {
     return NGS_OK;
 }
 
+static void cpio_copy_dirent(iop_t *iop, const cpio_node_t *node,
+                             const char *name, size_t name_length) {
+    static const uint8_t zeros[8] = {};
+
+    vfs_dirent_t header = {
+        .ino    = node->attrs.va_ino,
+        .reclen = vfs_dirent_size(name_length),
+        .type   = node->attrs.va_type,
+    };
+    auto padding = header.reclen - offsetof(vfs_dirent_t, name) - name_length;
+
+    cpio_iop_copy(iop, &header, offsetof(vfs_dirent_t, name));
+    cpio_iop_copy(iop, name, name_length);
+    cpio_iop_copy(iop, zeros, padding);
+}
+
 // Entry 0 is ".", entry 1 is "..", and the children follow. iop->off is the
 // index of the next entry.
-static ngstatus_t cpio_readdir(vnode_t *v,
-    iop_t *iop,
-    const cred_t *) {
-
+static ngstatus_t cpio_readdir(vnode_t *v, iop_t *iop, const cred_t *) {
     if (v->v_type != VNODE_DIRECTORY) return NGS_INVALID_PARAMETER;
     if (iop->write) return NGS_INVALID_PARAMETER;
     if (iop->userland) return NGS_NOT_IMPLEMENTED;
@@ -441,18 +460,7 @@ static ngstatus_t cpio_readdir(vnode_t *v,
             return written ? NGS_OK : NGS_INVALID_PARAMETER;
         }
 
-        vfs_dirent_t header = {
-            .ino    = node->attrs.va_ino,
-            .reclen = record,
-            .type   = node->attrs.va_type,
-        };
-        static const uint8_t zeros[8] = {};
-
-        cpio_iop_copy(iop, &header, offsetof(vfs_dirent_t, name));
-        cpio_iop_copy(iop, name, name_length);
-        cpio_iop_copy(iop, zeros,
-                      record - offsetof(vfs_dirent_t, name) - name_length);
-
+        cpio_copy_dirent(iop, node, name, name_length);
         if (iop->off >= 2) child = child->sibling;
         iop->off++;
     }
@@ -465,23 +473,23 @@ static struct vnops cpio_vnops = {
     .vn_readdir = cpio_readdir,
 };
 
-vfsops_t cpio_vfsops = {
+static vfsops_t cpio_vfsops = {
     .vfs_mount = cpio_mount,
     .vfs_root  = cpio_root,
 };
 
-vfs_fstype_t cpio_vfsfstype = {
+static vfs_fstype_t cpio_fstype = {
     .name = "cpio",
-    .ops  = &cpio_vfsops
+    .ops  = &cpio_vfsops,
 };
 
-ngstatus_t cpio_init() {
-    vfs_register_fs(&cpio_vfsfstype);
+static ngstatus_t cpio_init() {
+    vfs_register_fs(&cpio_fstype);
     return NGS_OK;
 }
 
-void cpio_dispose() {
-    vfs_unregister_fs(&cpio_vfsfstype);
+static void cpio_dispose() {
+    vfs_unregister_fs(&cpio_fstype);
 }
 
 static const char *const cpio_dependencies[] = { NGMODULE_KERNEL_NAME };
