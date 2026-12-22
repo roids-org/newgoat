@@ -53,13 +53,20 @@ $(BUILDDIR)/test/%.ngk: test/%.c
 	$(LD) -shared -nostdlib -z now -z max-page-size=0x1000 -o $@ $@.o
 	printf '\053' | dd of=$@ bs=1 seek=7 count=1 conv=notrunc status=none
 
-$(TESTDISKDIR): $(BUILDDIR)/limine-binary $(OUTPUT) limine.conf $(TESTMODS)
+TESTRAMDISK := $(BUILDDIR)/test/ramdisk.cpio
+
+$(TESTRAMDISK): $(shell find test/ramdisk)
+	mkdir -p $(dir $@)
+	cd test/ramdisk && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet > $(abspath $@)
+
+$(TESTDISKDIR): $(BUILDDIR)/limine-binary $(OUTPUT) limine.conf $(TESTMODS) $(TESTRAMDISK)
 	rm -rf $(TESTDISKDIR)
 	mkdir -p $(TESTDISKDIR)/EFI/BOOT
 	cp -v $(BUILDDIR)/limine-binary/BOOT*.EFI $(TESTDISKDIR)/EFI/BOOT/
 	cp -v limine.conf $(TESTDISKDIR)/EFI/BOOT/
 	cp -v $(OUTPUT) $(TESTDISKDIR)/
 	cp -v $(TESTMODS) $(TESTDISKDIR)/
+	cp -v $(TESTRAMDISK) $(TESTDISKDIR)/
 
 .PHONY: test-clean
 test-clean:
