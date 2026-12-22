@@ -146,7 +146,7 @@ ngstatus_t vfs_access(vnode_t *v, uint16_t mode, const cred_t *cred) {
 static ngstatus_t vfs_attach(vfs_t *vfs, vnode_t *tgt) {
     scoped_spinlock_irqsr(&vfs_spinlock);
 
-    if (tgt->v_vfsmountedhere) return NGS_INVALID_PARAMETER;
+    if (tgt->v_vfsmountedhere) return NGS_BUSY;
 
     // The mount keeps this reference for as long as it covers the vnode.
     vnode_get(tgt);
@@ -171,7 +171,7 @@ ngstatus_t vfs_mount(const char *type, vnode_t *tgt,
                      const vfs_source_t *source, const cred_t *cred) {
     if (!type || !tgt || !source || !cred) return NGS_INVALID_PARAMETER;
     if (!strisvalid(type, VFS_FSTYPE_NAME_SIZE)) return NGS_INVALID_PARAMETER;
-    if (tgt->v_type != VNODE_DIRECTORY) return NGS_INVALID_PARAMETER;
+    if (tgt->v_type != VNODE_DIRECTORY) return NGS_NOT_A_DIRECTORY;
     if (!vfs_is_privileged(cred)) return NGS_ACCESS_DENIED;
 
     auto fstype = vfs_find_fs(type);
@@ -264,7 +264,7 @@ static vnode_t *vfs_leave_mounts(vnode_t *v) {
 
 static ngstatus_t vfs_lookup_step(vnode_t *dir, const char *name,
                                   const cred_t *cred, vnode_t **out) {
-    if (dir->v_type != VNODE_DIRECTORY) return NGS_NOT_FOUND;
+    if (dir->v_type != VNODE_DIRECTORY) return NGS_NOT_A_DIRECTORY;
 
     auto status = vfs_access(dir, S_IXUSR, cred);
     if (status != NGS_OK) return status;
@@ -375,9 +375,8 @@ ngstatus_t vfs_lookup(vnode_t *parent, const char *path, int flags,
                       const cred_t *cred, vnode_t **out) {
     if (!path || !cred || !out) return NGS_INVALID_PARAMETER;
     if (path[0] == VFS_PATH_SEPARATOR) parent = vn_root;
-    if (!parent || parent->v_type != VNODE_DIRECTORY) {
-        return NGS_INVALID_PARAMETER;
-    }
+    if (!parent) return NGS_INVALID_PARAMETER;
+    if (parent->v_type != VNODE_DIRECTORY) return NGS_NOT_A_DIRECTORY;
     if (!path[0]) return NGS_NOT_FOUND;
 
     auto copy = strdup(path);
@@ -418,8 +417,8 @@ static ngstatus_t vfs_check_open(vnode_t *vn, int flags, const cred_t *cred) {
     if (vn->v_type == VNODE_SYMLINK) return NGS_TOO_MANY_LINKS;
 
     auto is_directory = vn->v_type == VNODE_DIRECTORY;
-    if ((flags & O_DIRECTORY) && !is_directory) return NGS_INVALID_PARAMETER;
-    if ((mode & S_IWUSR) && is_directory) return NGS_INVALID_PARAMETER;
+    if ((flags & O_DIRECTORY) && !is_directory) return NGS_NOT_A_DIRECTORY;
+    if ((mode & S_IWUSR) && is_directory) return NGS_IS_A_DIRECTORY;
 
     return vfs_access(vn, mode, cred);
 }

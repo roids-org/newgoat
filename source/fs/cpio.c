@@ -409,6 +409,7 @@ static ngstatus_t cpio_read(const cpio_node_t *node, iop_t *iop) {
 }
 
 static ngstatus_t cpio_rdwr(vnode_t *v, iop_t *iop, uint64_t, const cred_t *) {
+    if (v->v_type == VNODE_DIRECTORY) return NGS_IS_A_DIRECTORY;
     if (v->v_type != VNODE_REGULAR) return NGS_INVALID_PARAMETER;
     if (iop->write) return NGS_ACCESS_DENIED;
 
@@ -441,7 +442,7 @@ static void cpio_copy_dirent(iop_t *iop, const cpio_node_t *node,
 // Entry 0 is ".", entry 1 is "..", and the children follow. iop->off is the
 // index of the next entry.
 static ngstatus_t cpio_readdir(vnode_t *v, iop_t *iop, const cred_t *) {
-    if (v->v_type != VNODE_DIRECTORY) return NGS_INVALID_PARAMETER;
+    if (v->v_type != VNODE_DIRECTORY) return NGS_NOT_A_DIRECTORY;
     if (iop->write) return NGS_INVALID_PARAMETER;
     if (iop->userland) return NGS_NOT_IMPLEMENTED;
 
