@@ -1,16 +1,11 @@
 #include "ansi.h"
 
 bool gfxterm_ansi_handle_erase(gfxterm_t *term, char final) {
-    uint32_t mode = term->csi_param_count ? term->csi_params[0] : 0;
+    auto mode = gfxterm_csi_param(term, 0, 0);
 
-    if (final == 'J') {
-        gfxterm_clear_screen(term, (int)mode);
-        return true;
+    switch (final) {
+        case 'J': gfxterm_clear_screen(term, mode); return true;
+        case 'K': gfxterm_clear_line(term, mode);   return true;
+        default:  return false;
     }
-    if (final == 'K') {
-        gfxterm_clear_line(term, (int)mode);
-        return true;
-    }
-
-    return false;
 }

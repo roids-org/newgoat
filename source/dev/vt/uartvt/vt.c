@@ -1,4 +1,5 @@
 #include <ng/dev/vt/vt.h>
+#include <stddef.h>
 
 #ifdef __x86_64__
 #include "../../../arch/amd64/amd64.h"
@@ -6,8 +7,7 @@
 #define COM1 0x3F8
 #endif
 
-static ngstatus_t uartvt_init(vt_t *self) {
-    (void)self;
+static ngstatus_t uartvt_init(vt_t *) {
 #ifdef __x86_64__
     outb(COM1 + 1, 0x00);
     outb(COM1 + 3, 0x80);
@@ -20,8 +20,7 @@ static ngstatus_t uartvt_init(vt_t *self) {
     return NGS_OK;
 }
 
-static ngstatus_t uartvt_putc(vt_t *self, uint32_t c) {
-    (void)self;
+static ngstatus_t uartvt_putc(vt_t *, uint32_t c) {
 #if defined(__x86_64__)
     while (!(inb(COM1 + 5) & 0x20));
     outb(COM1, c);
@@ -40,18 +39,20 @@ static ngstatus_t uartvt_putc(vt_t *self, uint32_t c) {
     return NGS_OK;
 }
 
-static ngstatus_t uartvt_puts(vt_t *self, char *s) {
+static ngstatus_t uartvt_puts(vt_t *self, const char *s) {
     if (!self || !self->putc || !s) return NGS_INVALID_PARAMETER;
-    for (int i = 0; s[i] != 0; i++) {
-        ngstatus_t status = self->putc(self, s[i]);
+
+    for (size_t i = 0; s[i]; i++) {
+        auto status = self->putc(self, s[i]);
         if (status != NGS_OK) return status;
     }
+
     return NGS_OK;
 }
 
 vt_t uartvt = {
     .driver_name = "uartvt",
-    .init = uartvt_init,
-    .putc = uartvt_putc,
-    .puts = uartvt_puts,
+    .init        = uartvt_init,
+    .putc        = uartvt_putc,
+    .puts        = uartvt_puts,
 };

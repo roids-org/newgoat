@@ -17,7 +17,7 @@ typedef struct vt {
     ngstatus_t (*deactivate)(struct vt *self);
 
     ngstatus_t (*putc)(struct vt *self, uint32_t c);
-    ngstatus_t (*puts)(struct vt *self, char *s);
+    ngstatus_t (*puts)(struct vt *self, const char *s);
 
     struct vt *next;
 
@@ -27,6 +27,7 @@ typedef struct vt {
 ngstatus_t vt_init();
 ngstatus_t vt_register(vt_t *vt);
 ngstatus_t vt_activate(vt_t *vt);
-vt_t *vt_get_list_root();
+vt_t      *vt_get_list_root();
+
 ngstatus_t vt_putc(uint32_t c);
-ngstatus_t vt_puts(char *s);
+ngstatus_t vt_puts(const char *s);
