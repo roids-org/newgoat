@@ -1,5 +1,5 @@
 #include "internal.h"
-#include <limine.h>
+#include <ng/exec/elf.h>
 #include <ng/log.h>
 #include <ng/mm/pmm.h>
 #include <ng/module.h>
@@ -13,12 +13,6 @@
 
 extern const ngmodule_desc_t *const __ng_builtin_modules_start[];
 extern const ngmodule_desc_t *const __ng_builtin_modules_end[];
-
-[[gnu::used, gnu::section(".limine_requests")]]
-static volatile struct limine_module_request module_request = {
-    .id = LIMINE_MODULE_REQUEST_ID,
-    .revision = 0,
-};
 
 static ngstatus_t module_register_builtin(const ngmodule_desc_t *desc, ngmodule_t **out) {
     auto status = module_check_desc(desc);
@@ -52,8 +46,8 @@ static ngstatus_t module_register_builtin(const ngmodule_desc_t *desc, ngmodule_
 static const char *module_boot_name(size_t index, size_t builtin_count) {
     if (index < builtin_count) return __ng_builtin_modules_start[index]->name;
 
-    auto path = module_request.response->modules[index - builtin_count]->path;
-    return path ? path : "(unknown)";
+    module_boot_file_t file;
+    return module_boot_file(index - builtin_count, &file) == NGS_OK ? file.path : "(unknown)";
 }
 
 static void module_start_or_dispose(ngmodule_t *module) {
@@ -66,7 +60,7 @@ static void module_start_or_dispose(ngmodule_t *module) {
 // Modules come in no particular order, so the pending ones are retried until a round makes no progress.
 ngstatus_t module_start_boot_modules() {
     size_t builtin_count = __ng_builtin_modules_end - __ng_builtin_modules_start;
-    size_t boot_count    = module_request.response ? module_request.response->module_count : 0;
+    size_t boot_count    = module_boot_file_count();
     size_t total         = builtin_count + boot_count;
     if (!total) return NGS_OK;
 
@@ -76,7 +70,13 @@ ngstatus_t module_start_boot_modules() {
     defer { pmm_free_bytes(pending_phys, total * sizeof(bool)); }
 
     bool *pending = hhdmptr(pending_phys);
-    for (size_t i = 0; i < total; i++) pending[i] = true;
+
+    // Other files, such as ramdisks, are for whoever asks for them with module_boot_file().
+    for (size_t i = 0; i < total; i++) {
+        module_boot_file_t file;
+        pending[i] = i < builtin_count || (module_boot_file(i - builtin_count, &file) == NGS_OK &&
+                                           elf_validate((void *)file.address, file.size) != NGS_EXEC_NOT_MATCHING);
+    }
 
     for (auto progress = true; progress;) {
         progress = false;
@@ -88,8 +88,9 @@ ngstatus_t module_start_boot_modules() {
             if (i < builtin_count) {
                 status = module_register_builtin(__ng_builtin_modules_start[i], &module);
             } else {
-                auto file = module_request.response->modules[i - builtin_count];
-                status = module_load(file->address, file->size, &module);
+                module_boot_file_t file;
+                status = module_boot_file(i - builtin_count, &file);
+                if (status == NGS_OK) status = module_load(file.address, file.size, &module);
             }
 
             if (status == NGS_DEPENDENCIES_UNMET) continue;
