@@ -55,7 +55,7 @@ $(BUILDDIR)/test/%.ngk: test/%.c
 
 TESTRAMDISK := $(BUILDDIR)/test/ramdisk.cpio
 
-$(TESTRAMDISK): $(shell find test/ramdisk)
+$(TESTRAMDISK): $(shell find test/ramdisk ! -type l)
 	mkdir -p $(dir $@)
 	cd test/ramdisk && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet > $(abspath $@)
 

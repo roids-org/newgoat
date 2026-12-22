@@ -16,6 +16,7 @@
 #include <ng/time.h>
 #include <ng/trap.h>
 #include <ng/vfs.h>
+#include <stdcountof.h>
 #include <stddefer.h>
 #include <stdint.h>
 
@@ -39,70 +40,6 @@ static volatile uint64_t limine_requests_start_marker[] =
 [[gnu::used, gnu::section(".limine_requests_end")]]
 static volatile uint64_t limine_requests_end_marker[] =
     LIMINE_REQUESTS_END_MARKER;
-
-static ngstatus_t vfs_test_find_ramdisk(limine_boot_file_t *out) {
-    for (size_t i = 0; i < limine_boot_file_count(); i++) {
-        limine_boot_file_t file;
-        auto status = limine_boot_file(i, &file);
-        if (status != NGS_OK) return status;
-
-        if (file.size < 6) continue;
-        if (memcmp(file.address, "070701", 6) &&
-            memcmp(file.address, "070702", 6)) {
-            continue;
-        }
-
-        *out = file;
-        return NGS_OK;
-    }
-
-    return NGS_NOT_FOUND;
-}
-
-static ngstatus_t vfs_test_run() {
-    limine_boot_file_t file;
-    auto status = vfs_test_find_ramdisk(&file);
-    if (status != NGS_OK) return status;
-
-    vfs_source_t source = {
-        .type   = VFS_SOURCE_MEMORY,
-        .memory = { file.address, file.size },
-    };
-    status = vfs_mount("cpio", vn_root, &source, cred_kern);
-    if (status != NGS_OK) return status;
-
-    vnode_t *vn;
-    status = vfs_open(vn_root, "/etc/hello.txt", O_RDONLY, cred_kern, &vn);
-    if (status != NGS_OK) return status;
-    defer { vnode_put(vn); }
-
-    vnode_attrs_t attrs;
-    status = vn->v_op->vn_getattr(vn, &attrs, cred_kern);
-    if (status != NGS_OK) return status;
-
-    void *physical;
-    status = pmm_alloc_bytes(attrs.va_size + 1, &physical);
-    if (status != NGS_OK) return status;
-    defer { pmm_free_bytes(physical, attrs.va_size + 1); }
-
-    char *text = hhdmptr(physical);
-    memset(text, 0, attrs.va_size + 1);
-
-    iovec_t vec = { text, attrs.va_size };
-    iop_t   iop = { .vec = &vec, .veccnt = 1, .remaining = vec.length };
-    status = vn->v_op->vn_rdwr(vn, &iop, 0, cred_kern);
-    if (status != NGS_OK) return status;
-
-    klinfo("VFS test: /etc/hello.txt contains '%s'", text);
-    return NGS_OK;
-}
-
-static void vfs_test() {
-    auto status = vfs_test_run();
-    if (status != NGS_OK) {
-        klerrr("VFS test failed: %s", ngstatus_string(status));
-    }
-}
 
 void kmain() {
     // Nothing can be printed yet.
@@ -132,8 +69,6 @@ void kmain() {
     vfs_init();
 
     KINIT("module manager", module_init());
-
-    vfs_test();
 
     klinfo("We have nothing to do.");
 
