@@ -34,21 +34,21 @@
 #define S_IWOTH 0o0002
 #define S_IXOTH 0o0001
 
-// POSIX open flags
-#define O_RDONLY    0o0
-#define O_WRONLY    0o1
-#define O_RDWR      0o2
-#define O_ACCMODE   0o3
+// POSIX open flags, with FreeBSD's values
+#define O_RDONLY    0x0
+#define O_WRONLY    0x1
+#define O_RDWR      0x2
+#define O_ACCMODE   0x3
 
-#define O_CREAT     0o100
-#define O_EXCL      0o200
-#define O_NOCTTY    0o400
-#define O_TRUNC     0o1000
-#define O_APPEND    0o2000
-#define O_NONBLOCK  0o4000
-#define O_DIRECTORY 0o200000
-#define O_NOFOLLOW  0o400000
-#define O_CLOEXEC   0o2000000
+#define O_NONBLOCK  0x4
+#define O_APPEND    0x8
+#define O_NOFOLLOW  0x100
+#define O_CREAT     0x200
+#define O_TRUNC     0x400
+#define O_EXCL      0x800
+#define O_NOCTTY    0x8000
+#define O_DIRECTORY 0x2'0000
+#define O_CLOEXEC   0x10'0000
 
 // Don't follow the path's last component if it's a symbolic link.
 #define VFS_LOOKUP_NOFOLLOW 0x1
