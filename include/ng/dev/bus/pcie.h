@@ -8,16 +8,16 @@
 
 #define PCIE_BAR_COUNT 6
 
-#define PCIE_CFG_VENDOR_ID    0x00
-#define PCIE_CFG_DEVICE_ID    0x02
-#define PCIE_CFG_COMMAND      0x04
-#define PCIE_CFG_STATUS       0x06
-#define PCIE_CFG_REVISION_ID  0x08
-#define PCIE_CFG_CLASS_CODE   0x09
-#define PCIE_CFG_HEADER_TYPE  0x0E
-#define PCIE_CFG_BAR0         0x10
+#define PCIE_CFG_VENDOR_ID     0x00
+#define PCIE_CFG_DEVICE_ID     0x02
+#define PCIE_CFG_COMMAND       0x04
+#define PCIE_CFG_STATUS        0x06
+#define PCIE_CFG_REVISION_ID   0x08
+#define PCIE_CFG_CLASS_CODE    0x09
+#define PCIE_CFG_HEADER_TYPE   0x0E
+#define PCIE_CFG_BAR0          0x10
 #define PCIE_CFG_SECONDARY_BUS 0x19
-#define PCIE_CFG_CAPABILITIES 0x34
+#define PCIE_CFG_CAPABILITIES  0x34
 
 #define PCIE_CMD_MEMORY_SPACE (1u << 1)
 #define PCIE_CMD_BUS_MASTER   (1u << 2)
