@@ -63,6 +63,10 @@ ngstatus_t mmu_unmap_region(pagemap_t *pm, uintptr_t virtbase, size_t size);
 ngstatus_t mmu_arch_unmap_single(pagemap_t *pm, uintptr_t virt,
                                  mmu_size_t size);
 
+// Maps a device's registers, uncached. phys and size don't have to be aligned.
+ngstatus_t mmu_map_mmio(uintptr_t phys, size_t size, volatile void **out_virt);
+void       mmu_unmap_mmio(volatile void *virt, size_t size);
+
 // Translates virt, and gives the permissions every paging level grants it.
 ngstatus_t mmu_lookup(pagemap_t *pm, uintptr_t virt, uintptr_t *out_phys,
                       mmap_prot_t *out_prot);
