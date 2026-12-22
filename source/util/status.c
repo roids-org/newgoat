@@ -40,6 +40,10 @@ const char *ngstatus_string(ngstatus_t status) {
             return "The operation isn't implemented";
         case NGS_ACCESS_DENIED:
             return "Access denied";
+        case NGS_BUSY:
+            return "The resource is in use";
+        case NGS_TOO_MANY_LINKS:
+            return "Too many symbolic links";
 
         case NGS_EXEC_NOT_MATCHING:
             return "The executable is not a match for this executable loader.";

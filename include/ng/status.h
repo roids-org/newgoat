@@ -21,6 +21,8 @@ typedef enum ngstatus {
     NGS_ALREADY_LOADED      = 0x1'000F,
     NGS_NOT_IMPLEMENTED     = 0x1'0010,
     NGS_ACCESS_DENIED       = 0x1'0011,
+    NGS_BUSY                = 0x1'0012,
+    NGS_TOO_MANY_LINKS      = 0x1'0013,
 
     NGS_EXEC_NOT_MATCHING    = 0x2'0000,
     NGS_EXEC_WRONG_ARCH      = 0x2'0001,
