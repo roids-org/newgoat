@@ -140,7 +140,8 @@ static cpio_node_t *cpio_find_child(cpio_node_t *dir, const char *name,
 static ngstatus_t cpio_parse_entry(const uint8_t *archive, size_t size,
                                    size_t offset, cpio_entry_t *out,
                                    size_t *out_next) {
-    if (size - offset < CPIO_HEADER_SIZE) return NGS_CORRUPT;
+    // The previous entry's padding may be cut off, which puts offset past size.
+    if (offset > size || size - offset < CPIO_HEADER_SIZE) return NGS_CORRUPT;
 
     auto header = (const char *)archive + offset;
     if (memcmp(header, "070701", 6) && memcmp(header, "070702", 6)) {
