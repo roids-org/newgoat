@@ -255,13 +255,14 @@ void gfxterm_set_cursor(gfxterm_t *term, size_t x, size_t y) {
     term->cursor_y = y;
 }
 
+static void gfxterm_handle_byte(gfxterm_t *term, uint8_t b);
+
 static void gfxterm_handle_utf8(gfxterm_t *term, uint8_t b) {
     if ((b & 0xC0) != 0x80) {
         term->state = GFXTERM_STATE_NORMAL;
         gfxterm_put_codepoint(term, 0xFFFD);
-        gfxterm_ansi_handle_byte(term, b);
-        if (term->state == GFXTERM_STATE_NORMAL && b < 0x80) return;
-        if (term->state != GFXTERM_STATE_NORMAL) return;
+        // This byte starts something new.
+        gfxterm_handle_byte(term, b);
         return;
     }
 
