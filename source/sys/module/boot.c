@@ -1,5 +1,6 @@
 #include "internal.h"
 #include <ng/exec/elf.h>
+#include <ng/limine.h>
 #include <ng/log.h>
 #include <ng/mm/pmm.h>
 #include <ng/module.h>
@@ -46,8 +47,8 @@ static ngstatus_t module_register_builtin(const ngmodule_desc_t *desc, ngmodule_
 static const char *module_boot_name(size_t index, size_t builtin_count) {
     if (index < builtin_count) return __ng_builtin_modules_start[index]->name;
 
-    module_boot_file_t file;
-    return module_boot_file(index - builtin_count, &file) == NGS_OK ? file.path : "(unknown)";
+    limine_boot_file_t file;
+    return limine_boot_file(index - builtin_count, &file) == NGS_OK ? file.path : "(unknown)";
 }
 
 static void module_start_or_dispose(ngmodule_t *module) {
@@ -60,7 +61,7 @@ static void module_start_or_dispose(ngmodule_t *module) {
 // Modules come in no particular order, so the pending ones are retried until a round makes no progress.
 ngstatus_t module_start_boot_modules() {
     size_t builtin_count = __ng_builtin_modules_end - __ng_builtin_modules_start;
-    size_t boot_count    = module_boot_file_count();
+    size_t boot_count    = limine_boot_file_count();
     size_t total         = builtin_count + boot_count;
     if (!total) return NGS_OK;
 
@@ -71,10 +72,10 @@ ngstatus_t module_start_boot_modules() {
 
     bool *pending = hhdmptr(pending_phys);
 
-    // Other files, such as ramdisks, are for whoever asks for them with module_boot_file().
+    // Other files, such as ramdisks, are for whoever asks for them with limine_boot_file().
     for (size_t i = 0; i < total; i++) {
-        module_boot_file_t file;
-        pending[i] = i < builtin_count || (module_boot_file(i - builtin_count, &file) == NGS_OK &&
+        limine_boot_file_t file;
+        pending[i] = i < builtin_count || (limine_boot_file(i - builtin_count, &file) == NGS_OK &&
                                            elf_validate((void *)file.address, file.size) != NGS_EXEC_NOT_MATCHING);
     }
 
@@ -88,8 +89,8 @@ ngstatus_t module_start_boot_modules() {
             if (i < builtin_count) {
                 status = module_register_builtin(__ng_builtin_modules_start[i], &module);
             } else {
-                module_boot_file_t file;
-                status = module_boot_file(i - builtin_count, &file);
+                limine_boot_file_t file;
+                status = limine_boot_file(i - builtin_count, &file);
                 if (status == NGS_OK) status = module_load(file.address, file.size, &module);
             }
 

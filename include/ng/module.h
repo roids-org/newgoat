@@ -62,12 +62,6 @@ typedef struct ngmodule {
     size_t             file_pages;
 } ngmodule_t;
 
-typedef struct module_boot_file {
-    const void *address;
-    size_t      size;
-    const char *path;
-} module_boot_file_t;
-
 static_assert(alignof(ngmodule_desc_t) == 8);
 static_assert(offsetof(ngmodule_desc_t, name) == 8);
 static_assert(offsetof(ngmodule_desc_t, description) == 136);
@@ -94,10 +88,6 @@ ngstatus_t module_query_symbol(uintptr_t address, const ngmodule_t **out_module,
 
 size_t     module_count();
 ngstatus_t module_get(size_t index, const ngmodule_t **out);
-
-// Every file the bootloader passed, modules or not.
-size_t     module_boot_file_count();
-ngstatus_t module_boot_file(size_t index, module_boot_file_t *out);
 
 #define NG_MODULE_DESC(desc) \
     [[gnu::used, gnu::section(".ngmodule_desc")]] \
