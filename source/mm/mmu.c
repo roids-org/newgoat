@@ -20,18 +20,18 @@ pagemap_t *pm_kernel;
 
 ngstatus_t mmu_pm_new(pagemap_t **out_pm) {
     if (!out_pm) return NGS_INVALID_PARAMETER;
-    *out_pm = nullptr;
+
+    auto keep = false;
 
     void *pm_phys;
     auto status = pmm_alloc_pages(1, &pm_phys);
     if (status != NGS_OK) return status;
+    defer { if (!keep) pmm_free_pages(pm_phys, 1); }
 
     void *root_phys;
     status = pmm_alloc_pages(1, &root_phys);
-    if (status != NGS_OK) {
-        pmm_free_pages(pm_phys, 1);
-        return status;
-    }
+    if (status != NGS_OK) return status;
+    defer { if (!keep) pmm_free_pages(root_phys, 1); }
 
     pagemap_t *pm = hhdmptr(pm_phys);
     spinlock_init(&pm->spinlock);
@@ -39,12 +39,9 @@ ngstatus_t mmu_pm_new(pagemap_t **out_pm) {
     memset(pm->ptr, 0, PMM_PAGE_SIZE);
 
     status = mmu_pm_postinit(pm);
-    if (status != NGS_OK) {
-        pmm_free_pages(root_phys, 1);
-        pmm_free_pages(pm_phys, 1);
-        return status;
-    }
+    if (status != NGS_OK) return status;
 
+    keep    = true;
     *out_pm = pm;
     return NGS_OK;
 }

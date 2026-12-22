@@ -45,47 +45,19 @@ ngstatus_t pmm_get_range(uint64_t *base, uint64_t *end);
     pmm_alloc(PMM_BYTES_TO_UNITS(bytes), (out_addr))
 #define pmm_free_bytes(addr, bytes) pmm_free((addr), PMM_BYTES_TO_UNITS(bytes))
 
-#define pmm_alloc_pages(pages, out_addr)                                       \
-    ({                                                                         \
-        uint64_t pmm_pages_ = (pages);                                         \
-        void **pmm_out_addr_ = (out_addr);                                     \
-        ngstatus_t pmm_status_;                                                \
-                                                                               \
-        if (!pmm_out_addr_)                                                    \
-            pmm_status_ = NGS_INVALID_PARAMETER;                               \
-        else if (!pmm_pages_ ||                                                \
-                 pmm_pages_ > UINT64_MAX / PMM_UNITS_PER_PAGE) {               \
-            *pmm_out_addr_ = nullptr;                                          \
-            pmm_status_ = NGS_INVALID_PARAMETER;                               \
-        } else                                                                 \
-            pmm_status_ = pmm_alloc_align(                                     \
-                PMM_PAGES_TO_UNITS(pmm_pages_),                                \
-                PMM_UNITS_PER_PAGE,                                            \
-                pmm_out_addr_                                                  \
-            );                                                                 \
-                                                                               \
-        pmm_status_;                                                           \
-    })
+static inline ngstatus_t pmm_alloc_pages(uint64_t pages, void **out_addr) {
+    if (pages > UINT64_MAX / PMM_UNITS_PER_PAGE) return NGS_INVALID_PARAMETER;
 
-#define pmm_free_pages(addr, pages)                                            \
-    ({                                                                         \
-        void *pmm_addr_ = (addr);                                              \
-        uint64_t pmm_pages_ = (pages);                                         \
-        ngstatus_t pmm_status_;                                                \
-                                                                               \
-        if (!pmm_pages_ || pmm_pages_ > UINT64_MAX / PMM_UNITS_PER_PAGE)       \
-            pmm_status_ = NGS_INVALID_PARAMETER;                               \
-        else if (!pmm_addr_)                                                   \
-            pmm_status_ = NGS_INVALID_PARAMETER;                               \
-        else if ((uintptr_t)pmm_addr_ % PMM_PAGE_SIZE)                         \
-            pmm_status_ = NGS_INVALID_PARAMETER;                               \
-        else                                                                   \
-            pmm_status_ = pmm_free(                                            \
-                pmm_addr_, PMM_PAGES_TO_UNITS(pmm_pages_)                      \
-            );                                                                 \
-                                                                               \
-        pmm_status_;                                                           \
-    })
+    return pmm_alloc_align(PMM_PAGES_TO_UNITS(pages), PMM_UNITS_PER_PAGE,
+                           out_addr);
+}
+
+static inline ngstatus_t pmm_free_pages(void *addr, uint64_t pages) {
+    if (pages > UINT64_MAX / PMM_UNITS_PER_PAGE) return NGS_INVALID_PARAMETER;
+    if ((uintptr_t)addr % PMM_PAGE_SIZE) return NGS_INVALID_PARAMETER;
+
+    return pmm_free(addr, PMM_PAGES_TO_UNITS(pages));
+}
 
 #define hhdm(addr) ((addr) < hhdm_offset  ? (addr) + hhdm_offset : (addr))
 #define phys(addr) ((addr) >= hhdm_offset ? (addr) - hhdm_offset : (addr))

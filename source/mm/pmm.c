@@ -26,6 +26,12 @@ static volatile struct limine_hhdm_request hhdm_request = {
     .revision = 0,
 };
 
+typedef struct {
+    const struct limine_memmap_entry *largest;
+    uint64_t total;
+    uint64_t end;
+} pmm_usable_t;
+
 uint64_t hhdm_offset;
 
 static bitmap_t pmm_bitmap;
@@ -42,7 +48,6 @@ ngstatus_t pmm_alloc_align(
     void **out_addr
 ) {
     if (!out_addr || !alignment || !units) return NGS_INVALID_PARAMETER;
-    *out_addr = nullptr;
 
     scoped_spinlock_irqsr(&pmm_spinlock);
     if (!pmm_ready) return NGS_NOT_INITIALIZED;
@@ -63,9 +68,109 @@ ngstatus_t pmm_alloc_align(
     return NGS_OK;
 }
 
+static bool pmm_entry_valid(const struct limine_memmap_entry *entry) {
+    return entry->length && entry->base <= UINT64_MAX - entry->length;
+}
+
+static ngstatus_t pmm_find_physical_range() {
+    physical_range_base = UINT64_MAX;
+    physical_range_end = 0;
+
+    for (uint64_t i = 0; i < memmap_request.response->entry_count; i++) {
+        auto entry = memmap_request.response->entries[i];
+        if (!pmm_entry_valid(entry)) continue;
+
+        auto end = entry->base + entry->length;
+        if (entry->base < physical_range_base) {
+            physical_range_base = entry->base;
+        }
+        if (end > physical_range_end) physical_range_end = end;
+    }
+
+    if (physical_range_base == UINT64_MAX) {
+        klerrr("Invalid physical memory map.");
+        return NGS_INVALID_PARAMETER;
+    }
+
+    return NGS_OK;
+}
+
+static ngstatus_t pmm_find_usable(pmm_usable_t *out_usable) {
+    pmm_usable_t usable = {};
+
+    for (uint64_t i = 0; i < memmap_request.response->entry_count; i++) {
+        auto entry = memmap_request.response->entries[i];
+        if (entry->type != LIMINE_MEMMAP_USABLE) continue;
+        if (!pmm_entry_valid(entry)) continue;
+
+        if (usable.total > UINT64_MAX - entry->length) {
+            klerrr("Usable physical memory size overflow.");
+            return NGS_INVALID_PARAMETER;
+        }
+        usable.total += entry->length;
+
+        auto end = entry->base + entry->length;
+        if (end > usable.end) usable.end = end;
+
+        if (!usable.largest || entry->length > usable.largest->length) {
+            usable.largest = entry;
+        }
+    }
+
+    if (!usable.largest) {
+        klerrr("No usable physical memory found.");
+        return NGS_NO_USABLE_MEMORY;
+    }
+
+    if (usable.end > UINT64_MAX - (PMM_UNIT_SIZE - 1)) {
+        klerrr("Usable physical memory is too large for the PMM.");
+        return NGS_INVALID_PARAMETER;
+    }
+
+    *out_usable = usable;
+    return NGS_OK;
+}
+
+static ngstatus_t pmm_place_bitmap(const pmm_usable_t *usable,
+                                   uint64_t *out_start, uint64_t *out_size) {
+    uint64_t units = div_round_up(usable->end, PMM_UNIT_SIZE);
+    uint64_t size  = align_up(bitmap_size(units), PMM_UNIT_SIZE);
+
+    uint64_t start = align_up(usable->largest->base, PMM_UNIT_SIZE);
+    uint64_t end   = usable->largest->base + usable->largest->length;
+
+    if (start >= end || size > end - start) {
+        klerrr("Not enough usable memory for the PMM bitmap.");
+        return NGS_OUT_OF_MEMORY;
+    }
+
+    pmm_bitmap.words = (uint64_t *)hhdm(start);
+    pmm_bitmap.bit_count = units;
+    bitmap_set_all(&pmm_bitmap, true);
+
+    *out_start = start;
+    *out_size  = size;
+    return NGS_OK;
+}
+
+static void pmm_release_usable() {
+    for (uint64_t i = 0; i < memmap_request.response->entry_count; i++) {
+        auto entry = memmap_request.response->entries[i];
+        if (entry->type != LIMINE_MEMMAP_USABLE) continue;
+        if (!pmm_entry_valid(entry)) continue;
+
+        uint64_t entry_end = entry->base + entry->length;
+        uint64_t start = align_up(entry->base, PMM_UNIT_SIZE);
+        uint64_t end   = align_down(entry_end, PMM_UNIT_SIZE);
+        if (start >= end) continue;
+
+        bitmap_set_range(&pmm_bitmap, start / PMM_UNIT_SIZE,
+                         end / PMM_UNIT_SIZE, false);
+    }
+}
+
 ngstatus_t pmm_init() {
     if (pmm_ready) return NGS_OK;
-    pmm_ready = false;
     spinlock_init(&pmm_spinlock);
 
     if (!memmap_request.response || !hhdm_request.response) {
@@ -76,120 +181,30 @@ ngstatus_t pmm_init() {
 
     hhdm_offset = hhdm_request.response->offset;
 
-    physical_range_base = UINT64_MAX;
-    physical_range_end = 0;
+    auto status = pmm_find_physical_range();
+    if (status != NGS_OK) return status;
 
-    for (uint64_t i = 0; i < memmap_request.response->entry_count; i++) {
-        const struct limine_memmap_entry *entry =
-            memmap_request.response->entries[i];
+    pmm_usable_t usable;
+    status = pmm_find_usable(&usable);
+    if (status != NGS_OK) return status;
 
-        if (!entry->length || entry->base > UINT64_MAX - entry->length) {
-            continue;
-        }
+    uint64_t bitmap_start, bitmap_bytes;
+    status = pmm_place_bitmap(&usable, &bitmap_start, &bitmap_bytes);
+    if (status != NGS_OK) return status;
 
-        if (entry->base < physical_range_base) {
-            physical_range_base = entry->base;
-        }
+    pmm_release_usable();
 
-        uint64_t end = entry->base + entry->length;
-        if (end > physical_range_end) physical_range_end = end;
-    }
-
-    if (physical_range_base == UINT64_MAX || !physical_range_end) {
-        klerrr("Invalid physical memory map.");
-        return NGS_INVALID_PARAMETER;
-    }
-
-    struct limine_memmap_entry *largest = nullptr;
-    uint64_t total_usable = 0;
-    uint64_t highest_usable_end = 0;
-
-    for (uint64_t i = 0; i < memmap_request.response->entry_count; i++) {
-        struct limine_memmap_entry *entry = memmap_request.response->entries[i];
-
-        if (entry->type != LIMINE_MEMMAP_USABLE) continue;
-        if (!entry->length || entry->base > UINT64_MAX - entry->length) {
-            continue;
-        }
-
-        uint64_t entry_end = entry->base + entry->length;
-
-        if (total_usable > UINT64_MAX - entry->length) {
-            klerrr("Usable physical memory size overflow.");
-            return NGS_INVALID_PARAMETER;
-        }
-
-        total_usable += entry->length;
-        if (entry_end > highest_usable_end) highest_usable_end = entry_end;
-        if (!largest || entry->length > largest->length) largest = entry;
-    }
-
-    if (!largest || !highest_usable_end) {
-        klerrr("No usable physical memory found.");
-        return NGS_NO_USABLE_MEMORY;
-    }
-
-    if (highest_usable_end > UINT64_MAX - (PMM_UNIT_SIZE - 1)) {
-        klerrr("Usable physical memory is too large for the PMM.");
-        return NGS_INVALID_PARAMETER;
-    }
-
-    uint64_t total_units = div_round_up(highest_usable_end, PMM_UNIT_SIZE);
-    if (!total_units) {
-        klerrr("No addressable physical memory units found.");
-        return NGS_NO_USABLE_MEMORY;
-    }
-
-    uint64_t bitmap_bytes = bitmap_size(total_units);
-    uint64_t bitmap_storage = align_up(bitmap_bytes, PMM_UNIT_SIZE);
-
-    uint64_t largest_end = largest->base + largest->length;
-    uint64_t metadata_start = align_up(largest->base, PMM_UNIT_SIZE);
-
-    if (metadata_start >= largest_end ||
-        bitmap_storage > largest_end - metadata_start) {
-        klerrr("Not enough usable memory for the PMM bitmap.");
-        return NGS_OUT_OF_MEMORY;
-    }
-
-    pmm_bitmap.words = (uint64_t *)hhdm(metadata_start);
-    pmm_bitmap.bit_count = total_units;
-    bitmap_set_all(&pmm_bitmap, true);
-
-    for (uint64_t i = 0; i < memmap_request.response->entry_count; i++) {
-        struct limine_memmap_entry *entry = memmap_request.response->entries[i];
-
-        if (entry->type != LIMINE_MEMMAP_USABLE) continue;
-        if (!entry->length || entry->base > UINT64_MAX - entry->length) {
-            continue;
-        }
-
-        uint64_t entry_end = entry->base + entry->length;
-        uint64_t start_phys = align_up(entry->base, PMM_UNIT_SIZE);
-        uint64_t end_phys = align_down(entry_end, PMM_UNIT_SIZE);
-
-        if (start_phys >= entry_end || end_phys <= start_phys) continue;
-
-        uint64_t start_unit = start_phys / PMM_UNIT_SIZE;
-        uint64_t end_unit = end_phys / PMM_UNIT_SIZE;
-        if (end_unit > pmm_bitmap.bit_count) end_unit = pmm_bitmap.bit_count;
-
-        bitmap_set_range(&pmm_bitmap, start_unit, end_unit, false);
-    }
-
+    // Physical address 0 would be mistaken for a null pointer.
     bitmap_set(&pmm_bitmap, 0, true);
-
-    uint64_t metadata_start_unit = metadata_start / PMM_UNIT_SIZE;
-    uint64_t metadata_end_unit = (metadata_start + bitmap_storage) /
-                                 PMM_UNIT_SIZE;
-    bitmap_set_range(&pmm_bitmap, metadata_start_unit, metadata_end_unit, true);
+    bitmap_set_range(&pmm_bitmap, bitmap_start / PMM_UNIT_SIZE,
+                     (bitmap_start + bitmap_bytes) / PMM_UNIT_SIZE, true);
 
     next_unit = 1;
     pmm_ready = true;
 
     klinfo("Physical memory: %llu MiB usable, %llu KiB bitmap.",
-        (unsigned long long)(total_usable / (1024 * 1024)),
-        (unsigned long long)div_round_up(bitmap_storage, 1024));
+           (unsigned long long)(usable.total / (1024 * 1024)),
+           (unsigned long long)div_round_up(bitmap_bytes, 1024));
 
     return NGS_OK;
 }
@@ -262,7 +277,6 @@ ngstatus_t pmm_get_range(uint64_t *base, uint64_t *end) {
     if (!pmm_ready) return NGS_NOT_INITIALIZED;
 
     if (base) *base = physical_range_base;
-
     if (end) *end = physical_range_end;
 
     return NGS_OK;

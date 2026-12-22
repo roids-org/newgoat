@@ -27,10 +27,6 @@ ngstatus_t mm_init() {
     if (status != NGS_OK) return status;
 
     vaa_kernel_ctx = hhdmptr(vaa_page);
-    status = vaa_init(vaa_kernel_ctx,
-        align_up(hhdm(pm_end), PAGE_SIZE_4K),
-        kernel->vbase);
-    if (status != NGS_OK) return status;
-
-    return NGS_OK;
+    return vaa_init(vaa_kernel_ctx, align_up(hhdm(pm_end), PAGE_SIZE_4K),
+                    kernel->vbase);
 }

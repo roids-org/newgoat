@@ -6,11 +6,13 @@
 
 vaa_context_t *vaa_kernel_ctx;
 
-static vaa_region_t *vaa_region_create(uintptr_t base, size_t size, bool free) {
-    void *paddr;
-    if (pmm_alloc_bytes(sizeof(vaa_region_t), &paddr) != NGS_OK) return nullptr;
+static ngstatus_t vaa_region_create(uintptr_t base, size_t size, bool free,
+                                    vaa_region_t **out_region) {
+    void *physical;
+    auto status = pmm_alloc_bytes(sizeof(vaa_region_t), &physical);
+    if (status != NGS_OK) return status;
 
-    vaa_region_t *region = hhdmptr(paddr);
+    vaa_region_t *region = hhdmptr(physical);
 
     region->base = base;
     region->size = size;
@@ -18,11 +20,22 @@ static vaa_region_t *vaa_region_create(uintptr_t base, size_t size, bool free) {
     region->next = nullptr;
     region->free = free;
 
-    return region;
+    *out_region = region;
+    return NGS_OK;
 }
 
 static void vaa_region_destroy(vaa_region_t *region) {
     pmm_free_bytes(physptr(region), sizeof(vaa_region_t));
+}
+
+static void vaa_region_absorb_next(vaa_region_t *region) {
+    auto next = region->next;
+
+    region->size += next->size;
+    region->next = next->next;
+    if (next->next) next->next->prev = region;
+
+    vaa_region_destroy(next);
 }
 
 ngstatus_t vaa_init(vaa_context_t *ctx, uintptr_t base, uintptr_t end) {
@@ -32,9 +45,9 @@ ngstatus_t vaa_init(vaa_context_t *ctx, uintptr_t base, uintptr_t end) {
 
     ctx->base = base;
     ctx->end = end;
-    ctx->regions = vaa_region_create(base, end - base, true);
+    ctx->regions = nullptr;
 
-    return ctx->regions ? NGS_OK : NGS_OUT_OF_MEMORY;
+    return vaa_region_create(base, end - base, true, &ctx->regions);
 }
 
 ngstatus_t vaa_alloc(vaa_context_t *ctx, size_t size, void **out_addr) {
@@ -44,7 +57,6 @@ ngstatus_t vaa_alloc(vaa_context_t *ctx, size_t size, void **out_addr) {
 
     scoped_spinlock_irqsr(&ctx->spinlock);
 
-    *out_addr = nullptr;
     size = align_up(size, PAGE_SIZE_4K);
 
     for (vaa_region_t *region = ctx->regions; region; region = region->next) {
@@ -56,11 +68,9 @@ ngstatus_t vaa_alloc(vaa_context_t *ctx, size_t size, void **out_addr) {
             return NGS_OK;
         }
 
-        vaa_region_t *allocated = vaa_region_create(
-            region->base, size, false
-        );
-
-        if (!allocated) return NGS_OUT_OF_MEMORY;
+        vaa_region_t *allocated;
+        auto status = vaa_region_create(region->base, size, false, &allocated);
+        if (status != NGS_OK) return status;
 
         allocated->prev = region->prev;
         allocated->next = region;
@@ -100,27 +110,9 @@ ngstatus_t vaa_free(vaa_context_t *ctx, void *addr, size_t size) {
 
         region->free = true;
 
+        if (region->next && region->next->free) vaa_region_absorb_next(region);
         if (region->prev && region->prev->free) {
-            vaa_region_t *prev = region->prev;
-
-            prev->size += region->size;
-            prev->next = region->next;
-
-            if (region->next) region->next->prev = prev;
-
-            vaa_region_destroy(region);
-            region = prev;
-        }
-
-        if (region->next && region->next->free) {
-            vaa_region_t *next = region->next;
-
-            region->size += next->size;
-            region->next = next->next;
-
-            if (next->next) next->next->prev = region;
-
-            vaa_region_destroy(next);
+            vaa_region_absorb_next(region->prev);
         }
 
         return NGS_OK;
