@@ -60,5 +60,5 @@ ngstatus_t time_event_cancel(time_event_t *event);
 uint64_t time_scale(uint64_t value, uint64_t mult);
 uint64_t time_mult(uint64_t from_hz, uint64_t to_hz);
 
-ngstatus_t arch_time_init_counters();
+void       arch_time_init_counters();
 ngstatus_t arch_time_init_event_timer();

@@ -12,13 +12,14 @@ ngstatus_t arch_time_init_event_timer() { return lapic_tmr_init(); }
 ngstatus_t arch_date_init_clocks()      { return rtc_init(); }
 
 // A missing counter isn't fatal as long as another one works.
-ngstatus_t arch_time_init_counters() {
+void arch_time_init_counters() {
     auto status = hpet_init();
     if (status != NGS_OK) klwarn("No HPET: %s", ngstatus_string(status));
 
     status = tsc_init();
-    if (status == NGS_UNSUPPORTED) klverb("The TSC isn't invariant.");
-    else if (status != NGS_OK) klwarn("No TSC: %s", ngstatus_string(status));
-
-    return NGS_OK;
+    if (status == NGS_UNSUPPORTED) {
+        klverb("The TSC isn't invariant.");
+    } else if (status != NGS_OK) {
+        klwarn("No TSC: %s", ngstatus_string(status));
+    }
 }

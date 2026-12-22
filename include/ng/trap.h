@@ -7,10 +7,14 @@
 
 #define TRAP_VECTOR_SPURIOUS 0xFF
 
-ngstatus_t trap_init();
+typedef void (*trap_handler_t)(arch_context_t *context);
+
+void trap_init();
 void trap_load_current_cpu();
+
 void trap_disable();
 void trap_enable();
 bool trap_is_enabled();
-ngstatus_t trap_register(uint8_t vector, void (*handler)(arch_context_t *));
-bool trap_is_registered(uint8_t vector);
+
+ngstatus_t trap_register(uint8_t vector, trap_handler_t handler);
+bool       trap_is_registered(uint8_t vector);

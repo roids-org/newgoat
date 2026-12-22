@@ -64,7 +64,7 @@ static void tlb_shootdown_handler(arch_context_t *) {
 // Pending requests are serviced while spinning, so two harts shooting down at
 // the same time with interrupts off don't wait on each other forever.
 static irq_state_t tlb_acquire(mp_hart_amd64_t *hart) {
-    irq_state_t state = trap_is_enabled();
+    auto state = trap_is_enabled();
     trap_disable();
 
     while (!spinlock_try_acquire(&tlb_lock)) {
@@ -81,7 +81,7 @@ void mmu_arch_invalidate_remote(uintptr_t virt, size_t size) {
     auto hart  = tlb_current_hart();
     auto self  = hart && hart->tlb_ready;
     auto state = tlb_acquire(hart);
-    defer spinlock_release_irqrestore(&tlb_lock, state);
+    defer { spinlock_release_irqrestore(&tlb_lock, state); }
 
     auto others = __atomic_load_n(&tlb_ready_harts, __ATOMIC_RELAXED) -
                   (self ? 1 : 0);
@@ -95,8 +95,10 @@ void mmu_arch_invalidate_remote(uintptr_t virt, size_t size) {
     __atomic_store_n(&tlb_request.remaining, others, __ATOMIC_RELAXED);
     __atomic_store_n(&tlb_request.generation, generation, __ATOMIC_RELEASE);
 
-    if (lapic_ipi(LAPIC_ALL_HARTS_BUT_ME, TLB_SHOOTDOWN_VECTOR) != NGS_OK) {
-        kabort("Couldn't send the TLB shootdown IPI");
+    auto status = lapic_ipi(LAPIC_ALL_HARTS_BUT_ME, TLB_SHOOTDOWN_VECTOR);
+    if (status != NGS_OK) {
+        kabort("Couldn't send the TLB shootdown IPI: %s",
+               ngstatus_string(status));
     }
 
     while (__atomic_load_n(&tlb_request.remaining, __ATOMIC_ACQUIRE)) {
@@ -115,7 +117,7 @@ void tlb_init_current_hart() {
     if (!hart || hart->tlb_ready) return;
 
     auto state = tlb_acquire(hart);
-    defer spinlock_release_irqrestore(&tlb_lock, state);
+    defer { spinlock_release_irqrestore(&tlb_lock, state); }
 
     hart->tlb_generation = tlb_request.generation;
     hart->tlb_ready      = true;

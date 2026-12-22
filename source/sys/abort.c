@@ -9,6 +9,7 @@
 #define KLOG_COMPONENT "k/sys/abort"
 
 bool kabort_active;
+
 static bool kabort_started;
 
 // Only the first HART to abort prints anything.
@@ -37,6 +38,13 @@ static void kabort_print_reason(const char *reason, va_list args) {
     printf("\n");
 }
 
+[[noreturn]] static void kabort_finish() {
+    klcrit("Backtrace:");
+    arch_backtrace(LL_CRITICAL, KLOG_COMPONENT);
+
+    kabort_halt();
+}
+
 [[noreturn]] void kabort(const char *reason, ...) {
     if (!kabort_begin()) kabort_halt();
 
@@ -45,10 +53,7 @@ static void kabort_print_reason(const char *reason, va_list args) {
     kabort_print_reason(reason, args);
     va_end(args);
 
-    klcrit("Backtrace:");
-    arch_backtrace(LL_CRITICAL, KLOG_COMPONENT);
-
-    kabort_halt();
+    kabort_finish();
 }
 
 [[noreturn]] void kabort_with_ctx(arch_context_t *ctx, const char *reason,
@@ -62,8 +67,5 @@ static void kabort_print_reason(const char *reason, va_list args) {
 
     arch_context_print(LL_CRITICAL, KLOG_COMPONENT, ctx);
 
-    klcrit("Backtrace:");
-    arch_backtrace(LL_CRITICAL, KLOG_COMPONENT);
-
-    kabort_halt();
+    kabort_finish();
 }

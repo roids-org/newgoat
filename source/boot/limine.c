@@ -6,7 +6,7 @@
 
 [[gnu::used, gnu::section(".limine_requests")]]
 static volatile struct limine_module_request module_request = {
-    .id = LIMINE_MODULE_REQUEST_ID,
+    .id       = LIMINE_MODULE_REQUEST_ID,
     .revision = 0,
 };
 

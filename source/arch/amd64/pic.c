@@ -1,9 +1,10 @@
 #include "amd64.h"
 
-#define PIC1_CMD   0x20u
-#define PIC1_DATA  0x21u
-#define PIC2_CMD   0xA0u
-#define PIC2_DATA  0xA1u
+#define PIC1_CMD  0x20u
+#define PIC1_DATA 0x21u
+#define PIC2_CMD  0xA0u
+#define PIC2_DATA 0xA1u
+
 #define PIC_ICW1_INIT 0x11u
 #define PIC_ICW4_8086 0x01u
 

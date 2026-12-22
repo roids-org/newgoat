@@ -13,7 +13,7 @@ typedef struct mp_hart {
     uint32_t id;
     uint32_t hwid;
 
-    void *prv_data;
+    void       *prv_data;
     time_hart_t time;
 
     struct mp_hart *next;
@@ -22,7 +22,7 @@ typedef struct mp_hart {
 ngstatus_t mp_init();
 size_t     mp_hart_count();
 
-mp_hart_t *mp_register_current();
+ngstatus_t mp_register_current(mp_hart_t **out_hart);
 mp_hart_t *mp_current();
 mp_hart_t *mp_first_hart();
 uint32_t   mp_current_hwid();

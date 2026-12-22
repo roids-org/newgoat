@@ -1,41 +1,40 @@
 #pragma once
 
 #include <ng/status.h>
-#include <stdint.h>
-#include <stddef.h>
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 // ===================== Port I/O ======================
 
-static inline uint8_t inb(uint16_t addr){
-    uint8_t val = 0;
+static inline uint8_t inb(uint16_t addr) {
+    uint8_t val;
     __asm__ volatile("inb %1,%0" : "=a"(val) : "dN"(addr));
     return val;
 }
-static inline void outb(uint16_t addr,
-                 uint8_t val){
-    __asm__ volatile("outb %0,%1" :: "a"(val),"dN"(addr));
+
+static inline void outb(uint16_t addr, uint8_t val) {
+    __asm__ volatile("outb %0,%1" :: "a"(val), "dN"(addr));
 }
 
-static inline uint16_t inw(uint16_t addr){
-    uint16_t val = 0;
+static inline uint16_t inw(uint16_t addr) {
+    uint16_t val;
     __asm__ volatile("inw %1,%0" : "=a"(val) : "dN"(addr));
     return val;
 }
-static inline void outw(uint16_t addr,
-                 uint16_t val){
-    __asm__ volatile("outw %0,%1" :: "a"(val),"dN"(addr));
+
+static inline void outw(uint16_t addr, uint16_t val) {
+    __asm__ volatile("outw %0,%1" :: "a"(val), "dN"(addr));
 }
 
-static inline uint32_t inl(uint16_t addr){
-    uint32_t val = 0;
+static inline uint32_t inl(uint16_t addr) {
+    uint32_t val;
     __asm__ volatile("inl %1,%0" : "=a"(val) : "dN"(addr));
     return val;
 }
 
-static inline void outl(uint16_t addr,
-                 uint32_t val){
-    __asm__ volatile("outl %0,%1" :: "a"(val),"dN"(addr));
+static inline void outl(uint16_t addr, uint32_t val) {
+    __asm__ volatile("outl %0,%1" :: "a"(val), "dN"(addr));
 }
 
 static inline void io_wait() { outb(0x80, 0); }
@@ -75,15 +74,14 @@ static inline cpuid_result_t cpuid(uint32_t leaf, uint32_t subleaf) {
 
 static inline uint64_t rdmsr(uint32_t msr) {
     uint32_t low, high;
-    __asm__ volatile("rdmsr": "=a"(low), "=d"(high): "c"(msr));
+    __asm__ volatile("rdmsr" : "=a"(low), "=d"(high) : "c"(msr));
     return ((uint64_t)high << 32) | low;
 }
 
-static inline void wrmsr(uint32_t msr,
-                         uint64_t value) {
-    uint32_t low = (uint32_t)value;
+static inline void wrmsr(uint32_t msr, uint64_t value) {
+    uint32_t low  = (uint32_t)value;
     uint32_t high = (uint32_t)(value >> 32);
-    __asm__ volatile("wrmsr":: "c"(msr), "a"(low), "d"(high));
+    __asm__ volatile("wrmsr" :: "c"(msr), "a"(low), "d"(high));
 }
 
 // ==================== Descriptor Tables: Common ====================
@@ -91,16 +89,18 @@ typedef struct [[gnu::packed]] {
     // for GDT: (entry_count * sizeof(uint64_t)) - 1
     // for IDT: (entry_count * sizeof(idt_entry_t)) - 1
     uint16_t size;
-    void *address;
+    void    *address;
 } dtr_t;
+
+static_assert(sizeof(dtr_t) == 10);
 
 // ================= Descriptor Tables: Segmentation =================
 typedef uint64_t gdt_desc_t;
 
-#define GDT_CODE64  0x00af'9b00'0000'ffff
-#define GDT_DATA64  0x00af'9300'0000'ffff
-#define GDT_CODE64U 0x00af'fb00'0000'ffff
-#define GDT_DATA64U 0x00af'f300'0000'ffff
+#define GDT_CODE64  0x00AF'9B00'0000'FFFF
+#define GDT_DATA64  0x00AF'9300'0000'FFFF
+#define GDT_CODE64U 0x00AF'FB00'0000'FFFF
+#define GDT_DATA64U 0x00AF'F300'0000'FFFF
 
 #define GDT_CODE64_OFF  0x8
 #define GDT_DATA64_OFF  0x10
@@ -128,14 +128,16 @@ typedef struct [[gnu::packed]] {
     uint16_t io_map_base;
 } amd64_tss_t;
 
+static_assert(sizeof(amd64_tss_t) == 104);
+
 #define GDT_ENTRY_COUNT 7
 
-/// Descriptor tables and kernel interrupt stack.
+// Descriptor tables and kernel interrupt stack.
 typedef struct [[gnu::aligned(16)]] {
-    gdt_desc_t gdt[GDT_ENTRY_COUNT];
+    gdt_desc_t  gdt[GDT_ENTRY_COUNT];
     amd64_tss_t tss;
-    uint8_t interrupt_stack[16 * 1024];
-    dtr_t gdtr;
+    uint8_t     interrupt_stack[16 * 1024];
+    dtr_t       gdtr;
 } gdttss_t;
 
 static inline void lgdt(dtr_t *gdtr) {
@@ -159,7 +161,7 @@ static inline void lgdt(dtr_t *gdtr) {
 }
 
 static inline void ltr(uint16_t tss_selector) {
-    __asm__ volatile("ltr %0":: "r"(tss_selector));
+    __asm__ volatile("ltr %0" :: "r"(tss_selector));
 }
 
 // ==================== Descriptor Tables: Interrupts ====================
@@ -200,6 +202,8 @@ typedef struct [[gnu::packed]] {
     uint32_t reserved;
 } idt_entry_t;
 
+static_assert(sizeof(idt_entry_t) == 16);
+
 // Pre-built kernel mode "interrupt" gate entry
 // For userland calls, use syscall/sysret (way faster)
 #define IDT_KINT_ENTRY(ist_) {                           \
@@ -213,7 +217,7 @@ typedef struct [[gnu::packed]] {
     }
 
 static inline void lidt(void *idtr) {
-    __asm__ volatile("lidt (%0)":: "r"(idtr));
+    __asm__ volatile("lidt (%0)" :: "r"(idtr));
 }
 
 // ================ Memory Management Unit ================
@@ -228,7 +232,7 @@ static inline void lidt(void *idtr) {
 #define PTE_PAT_LARGE (1 << 12)
 #define PTE_XD        (1ull << 63)
 
-#define PTE_ADDRMASK 0x000f'ffff'ffff'f000ull
+#define PTE_ADDRMASK 0x000F'FFFF'FFFF'F000ull
 #define PTE_GETADDR(VALUE)  ((VALUE) & PTE_ADDRMASK)
 #define PTE_GETFLAGS(VALUE) ((VALUE) & ~PTE_ADDRMASK)
 
@@ -238,17 +242,17 @@ static inline void lidt(void *idtr) {
 #define PML1_ENTRY(vaddr) (((vaddr) >> 12) & 0x1FF)
 
 static inline void load_cr3(uint64_t cr3) {
-    __asm__ volatile("mov %0, %%cr3":: "r"(cr3));
+    __asm__ volatile("mov %0, %%cr3" :: "r"(cr3));
 }
 
 static inline uint64_t read_cr3() {
     uint64_t cr3;
-    __asm__ volatile("mov %%cr3, %0": "=r"(cr3));
+    __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
     return cr3;
 }
 
 static inline void invlpg(uint64_t addr) {
-    __asm__ volatile("invlpg (%0)":: "r"(addr) : "memory");
+    __asm__ volatile("invlpg (%0)" :: "r"(addr) : "memory");
 }
 
 // =================== CPU control ====================
@@ -257,9 +261,8 @@ static inline void sti() { __asm__ volatile("sti"); }
 static inline void cli() { __asm__ volatile("cli"); }
 static inline void hlt() { __asm__ volatile("hlt"); }
 
-// @brief Set IP to a specific address without pushing the return address on the
-// stack.
-static inline void jmp(void *addr) { __asm__ volatile("jmp *%0":: "r"(addr)); }
+// Sets IP to a specific address without pushing the return address.
+static inline void jmp(void *addr) { __asm__ volatile("jmp *%0" :: "r"(addr)); }
 
 // ================== Implementations ==================
 
@@ -278,18 +281,11 @@ ngstatus_t tlb_init();
 void       tlb_init_current_hart();
 
 gdttss_t *gdttss_early();
-void gdttss_init(gdttss_t *ctx);
-
-void pic_disable();
+void      gdttss_init(gdttss_t *ctx);
 
 ngstatus_t rtc_init();
+ngstatus_t tsc_init();
 
 struct limine_mp_info;
 void mp_ap_entry_amd64(struct limine_mp_info *info);
 [[noreturn]] void mp_ap_entry(struct limine_mp_info *info);
-ngstatus_t tsc_init();
-
-ngstatus_t lapic_init_current_cpu();
-uint32_t   lapic_id();
-void       lapic_eoi();
-ngstatus_t lapic_ipi(uint32_t dest_apic_id, uint8_t vector);
