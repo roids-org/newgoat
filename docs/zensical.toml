@@ -26,6 +26,7 @@ nav = [
     { "Guides" = [
       { "Writing an EBL" = "guides/writing-an-ebl.md" }
     ]},
+    { "System Calls" = "syscalls.md" },
     { "Drivers" = "drivers.md" },
     { "Module Manager" = "module-manager.md" },
   ]},
