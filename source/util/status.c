@@ -44,6 +44,10 @@ const char *ngstatus_string(ngstatus_t status) {
             return "The resource is in use";
         case NGS_TOO_MANY_LINKS:
             return "Too many symbolic links";
+        case NGS_IS_A_DIRECTORY:
+            return "The resource is a directory";
+        case NGS_NOT_A_DIRECTORY:
+            return "The resource isn't a directory";
 
         case NGS_EXEC_NOT_MATCHING:
             return "The executable is not a match for this executable loader.";
